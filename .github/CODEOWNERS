@@ -1,0 +1,11 @@
+# Changes to these need the owner's approval, once the main branch requires code owner reviews.
+/LICENSE                             @moedalameh
+/BRAND.md                            @moedalameh
+/AGENTS.md                           @moedalameh
+/README.md                           @moedalameh
+/docs/immrsv.svg                     @moedalameh
+/scripts/                            @moedalameh
+/.github/                            @moedalameh
+/Sources/Island/Core/Brand.swift     @moedalameh
+/Sources/Island/Views/Intro.swift    @moedalameh
+/Sources/Island/Views/SettingsWindow.swift @moedalameh

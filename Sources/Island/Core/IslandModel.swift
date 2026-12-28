@@ -1,0 +1,269 @@
+// Island by IMMRSV. CPAL-1.0: every copy keeps the IMMRSV logo and credit (LICENSE, Exhibit B).
+
+import SwiftUI
+
+enum IslandTab: String, CaseIterable, Identifiable {
+    case home, agents, clipboard, shelf, network, servers
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .home: "house.fill"
+        case .agents: "sparkles"
+        case .clipboard: "doc.on.clipboard.fill"
+        case .shelf: "tray.fill"
+        case .network: "chart.bar.xaxis"
+        case .servers: "server.rack"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .home: "Home"
+        case .agents: "Agents"
+        case .clipboard: "Clipboard"
+        case .shelf: "Shelf"
+        case .network: "Network"
+        case .servers: "Dev servers"
+        }
+    }
+
+    /// Height of the content under the notch strip.
+    var contentHeight: CGFloat {
+        switch self {
+        case .home: 158
+        case .agents: 304
+        case .clipboard: 268
+        case .shelf: 158
+        case .network: 246
+        case .servers: 232
+        }
+    }
+}
+
+struct IslandAlert: Equatable, Identifiable {
+    enum Style { case side, below }
+    let id = UUID()
+    var icon: String
+    var tint: Color = .white
+    var title: String
+    var value: String = ""
+    var image: NSImage?
+    var style: Style = .side
+    /// 0...1 draws a level bar in place of `value`.
+    var level: Double?
+    /// Text beside the notch on a `.below` alert. Without it, the playing indicator shows there.
+    var badge: String?
+    /// Where the island opens if you go to it while the alert shows.
+    var tab: IslandTab?
+    var duration: Double = 2.2
+    /// Alerts with the same key replace each other in place instead of animating a new one in.
+    var key: String
+    /// Sends a light around the edge in the alert's colour.
+    var glows = false
+
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+
+    /// Both sides use the same width so the island stays centred on the notch.
+    var wing: CGFloat {
+        func width(_ s: String) -> CGFloat {
+            (s as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
+        }
+        let left = width(title) + 58
+        let right = level != nil ? 92 : width(value) + 32
+        return min(max(left, right, 78), 176)
+    }
+}
+
+/// What the island is showing. `IslandStage` animates whenever `layoutKey` changes.
+@MainActor @Observable
+final class IslandModel {
+    enum Phase { case closed, hover, open }
+
+    static let wing: CGFloat = 74
+    static let openWidth: CGFloat = 620
+
+    var phase: Phase = .closed
+    var tab: IslandTab = .home
+    var alert: IslandAlert?
+    var isFullscreen = false
+    var isDropTarget = false
+    /// Opened from the keyboard: stays open until Esc or a click elsewhere.
+    var isPinned = false
+    var isEditingHome = false
+    var petCommand: PetCommand?
+    /// The holiday scene that is playing.
+    private(set) var scene: ScenePlay?
+    var notch = CGSize(width: 180, height: 32)
+
+    let settings = Settings.shared
+    let network = NetworkMonitor()
+    let clipboard = ClipboardStore()
+    let media = MediaController()
+    let timer = TimerModel()
+    let system = SystemStats()
+    let power = PowerMonitor()
+    let audio = AudioMonitor()
+    let servers = ServerMonitor()
+    let agents = AgentMonitor()
+    let shelf = ShelfStore()
+    let speed: InternetSpeed
+
+    init() {
+        speed = InternetSpeed(network: network)
+        Resources.shared.power = power
+        power.onChange = { Resources.shared.evaluate() }
+        // At midnight, the new day's scene plays right away.
+        NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.runScenes(after: 1) }
+        }
+        runScenes(after: 8)
+        tune()
+        PetMind.shared.remind = { [weak self] pet, need, value in
+            guard let self, self.phase == .closed, self.alert == nil, !self.showsScene, !self.isFullscreen else { return false }
+            self.post(.init(icon: need.icon, tint: .orange, title: need.title(pet), value: "\(Int(value * 100))%", tab: .home, duration: 3.5, key: "pet"))
+            return true
+        }
+    }
+
+    /// The network counters are read every second only while someone can see them.
+    private func tune() {
+        withObservationTracking {
+            let isSeen = !isFullscreen && phase != .open && (settings.showSpeeds || hasActivity)
+            network.tick(every: isShowing(.network) || showsUsage ? 1 : !isSeen ? 5 : Resources.shared.level == .full ? 1 : 3)
+        } onChange: { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.tune() } } }
+    }
+
+    /// The large network widget draws this Mac's use, second by second.
+    private var showsUsage: Bool { isShowing(.home) && settings.home.contains(.network) && (settings.home.size(of: .network) == 2 || settings.home.columns.contains([.network])) }
+    /// Closes the island, for a widget that opens something else.
+    @ObservationIgnored var leave: (() -> Void)?
+
+    // MARK: Who made it
+
+    /// The page waits behind the logo. Only the first time the island opens.
+    private(set) var showsIntro = false
+    @ObservationIgnored private var introTask: Task<Void, Never>?
+    @ObservationIgnored private var introStart = Date.distantPast
+
+    func beginIntro() {
+        guard !settings.hasSeenIntro, !showsIntro else { return }
+        showsIntro = true
+        introStart = Date()
+        introTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Intro.duration))
+            if !Task.isCancelled { self?.endIntro() }
+        }
+    }
+    func endIntro() {
+        guard showsIntro else { return }
+        introTask?.cancel()
+        showsIntro = false
+        // Someone who only brushed past the notch gets to see it next time.
+        if Date().timeIntervalSince(introStart) > 1.8 { settings.hasSeenIntro = true }
+    }
+
+    // MARK: Holiday scenes
+
+    @ObservationIgnored private var sceneTask: Task<Void, Never>?
+    @ObservationIgnored private var scenesPlayed = 0
+
+    /// One short scene now and then. Rare on purpose: it should be a small surprise, not a decoration.
+    private func runScenes(after delay: Double) {
+        sceneTask?.cancel()
+        sceneTask = Task { [weak self] in
+            var wait = delay
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled, let self else { return }
+                wait = 60
+                guard let h = Holiday.current(on: Date(), from: self.settings.holidays), self.isQuiet else { continue }
+                await self.play(h)
+                wait = h == .ramadan ? 20 * 60 : 8 * 60
+            }
+        }
+    }
+    private var isQuiet: Bool {
+        phase == .closed && alert == nil && Resources.shared.level == .full && !isFullscreen && !timer.isActive && !isAgentWaiting && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+    private func play(_ h: Holiday) async {
+        let new = ScenePlay(holiday: h, variant: scenesPlayed)
+        scenesPlayed += 1
+        scene = new
+        try? await Task.sleep(for: .seconds(HolidaySceneView.duration))
+        if scene == new { scene = nil }
+    }
+    func preview(_ h: Holiday) { Task { await play(h) } }
+    var showsScene: Bool { scene != nil && phase != .open && alert == nil && !isFullscreen }
+
+    @ObservationIgnored private var alertTask: Task<Void, Never>?
+
+    var hasActivity: Bool { media.isPlaying || timer.isActive }
+    var showsAgents: Bool { settings.showAgents && !(agents.working.isEmpty && agents.waiting.isEmpty) }
+    var showsWings: Bool { !isFullscreen && (settings.showSpeeds || hasActivity || showsAgents || showsPet) }
+
+    /// The pet gives up its place when both sides of the notch are busy.
+    var showsPet: Bool {
+        settings.pet != nil && settings.petByNotch && !isFullscreen && !(media.isPlaying && timer.isActive) && !(hasActivity && showsAgents)
+    }
+    var petHasBothSides: Bool { !settings.showSpeeds && !hasActivity && !showsAgents }
+    var isAgentWaiting: Bool { settings.showAgents && !agents.waiting.isEmpty }
+    var petMood: PetMood { isAgentWaiting ? .waiting : media.isPlaying ? .music : phase == .hover ? .hello : .free }
+
+    func contentHeight(_ t: IslandTab) -> CGFloat { t.contentHeight + (t == .home && isEditingHome ? HomePage.galleryHeight : 0) }
+
+    var size: CGSize {
+        if phase == .open {
+            return CGSize(width: Self.openWidth, height: notch.height + contentHeight(tab))
+        }
+        var s = CGSize(width: notch.width + (showsWings ? 2 * Self.wing : 0), height: notch.height)
+        if let alert {
+            switch alert.style {
+            case .side: s.width = notch.width + 2 * alert.wing
+            case .below:
+                s.width = notch.width + 2 * Self.wing
+                s.height += 30
+            }
+        }
+        if showsScene { s = CGSize(width: notch.width + 2 * HolidaySceneView.wing, height: notch.height + HolidaySceneView.drop) }
+        if phase == .hover { s.width += 12; s.height += 5 }
+        return s
+    }
+
+    struct LayoutKey: Equatable { var phase: Phase; var tab: IslandTab; var alert: String?; var size: CGSize; var showsIntro: Bool }
+    var layoutKey: LayoutKey { .init(phase: phase, tab: tab, alert: alert?.key, size: size, showsIntro: showsIntro) }
+
+    /// The light around the edge. `IslandStage` applies it separately from the layout.
+    var lightMode: EdgeLight.Mode {
+        guard phase != .open, !isFullscreen, settings.edgeLight else { return .off }
+        return isAgentWaiting ? .waiting : showsAgents && Resources.shared.level == .full ? .working : .off
+    }
+
+    /// Pages stay alive while hidden, so anything that polls or animates checks this first.
+    func isShowing(_ t: IslandTab) -> Bool { phase == .open && tab == t }
+
+    func post(_ new: IslandAlert) {
+        guard phase != .open else { return }
+        alert = new
+        alertTask?.cancel()
+        alertTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(new.duration))
+            guard !Task.isCancelled else { return }
+            self?.alert = nil
+            // Good news and warnings do not leave the pet cold.
+            if new.glows { self?.petCommand = .init(act: .cheer) }
+        }
+    }
+
+    func clearAlert() {
+        alertTask?.cancel()
+        alert = nil
+    }
+
+    func stepTab(_ delta: Int) {
+        guard !showsIntro else { return }
+        let all = IslandTab.allCases
+        let i = all.firstIndex(of: tab)! + delta
+        if all.indices.contains(i) { tab = all[i] }
+    }
+}

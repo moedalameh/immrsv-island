@@ -1,0 +1,74 @@
+<p align="center"><a href="https://moe-alameh.immrsv.app/"><img src="docs/immrsv.svg" height="48" alt="IMMRSV"></a></p>
+
+# Island
+
+A Dynamic Island for your MacBook's notch. Made by [IMMRSV](https://moe-alameh.immrsv.app/).
+
+![Island, open on its Home page](docs/island.png)
+
+## Set it up
+
+Tell your AI agent (Claude Code, Codex, Cursor or any other that can run commands on your Mac):
+
+> Set up Island on my Mac from https://github.com/moedalameh/immrsv-island. Follow its AGENTS.md.
+
+That is all. It checks your Mac, builds the app, installs it and starts it.
+
+Or do it yourself:
+
+```bash
+git clone https://github.com/moedalameh/immrsv-island.git && cd immrsv-island && ./setup.sh
+```
+
+## Which machines
+
+| Machine | Works? |
+|---|---|
+| MacBook with a notch, Apple silicon, macOS 26 | **Yes.** Tested on a MacBook Air M3 |
+| The same on macOS 15.6 or later | Should work. Builds for it, not tested |
+| Mac without a notch (older MacBook, iMac, Mac mini, external display) | Should work, not tested. Draws a small black notch over the middle of the menu bar |
+| Intel Mac on macOS 15.6 or later | Should work. Builds for it, not tested |
+| macOS 15.5 or older | **No** |
+| Windows, Linux, iPhone, iPad | **No** |
+
+It also needs Apple's free Command Line Tools with Swift 6.2 or later. `./setup.sh --check` tells you what applies to your Mac and changes nothing.
+
+On an M3 it uses 3 to 6% of one processor core and about 60 MB of memory, plus some work by macOS to draw it. It does less by itself on low battery or when the Mac is hot or busy.
+
+## What it does
+
+- **Beside the notch:** music, timers, AI agents at work, internet speed, a cat or a dog.
+- **Home:** widgets you arrange yourself, in two sizes.
+- **Agents:** what Claude and Codex are doing, when they need you, and how much of your plan is used.
+- **Clipboard** history, a **shelf** for files, **internet speed**, and the **dev servers** running on your Mac.
+- A pet that gets hungry, bored and sleepy, and small scenes on holidays.
+
+| To | Do this |
+|---|---|
+| Open | Rest the pointer on the notch, click it, or swipe down on it with two fingers |
+| Switch tabs | Swipe left or right with two fingers |
+| Open or close from anywhere | ⌃⌥N |
+| Open the clipboard | ⌃⌥V, then ⌃⌥1 to ⌃⌥9 to copy an item |
+| Keep a file at hand | Drag it to the notch |
+| Settings, Quit | Right-click the island |
+
+## What it reads and sends
+
+Nothing about you leaves your Mac. There is no account and no tracking.
+
+- **Internet speed** is measured with Cloudflare's speed test, up to about 7 MB each time: every minute while the speed is on screen, every 10 minutes otherwise. Not on a hotspot. Turn it off with `./setup.sh --set check-speed=off`.
+- **Album covers** come from Spotify's servers when Spotify plays. macOS asks before Island may talk to Spotify or Music.
+- **Clipboard** history is kept in memory only and is gone when Island quits. What password managers mark as secret is skipped.
+- **Agents** are read from files the Claude and Codex apps already keep on your Mac.
+
+## Remove it
+
+```bash
+./setup.sh --uninstall
+```
+
+## License
+
+[CPAL-1.0](LICENSE), an open source license with one special condition: **every copy and every changed version keeps the IMMRSV logo and "Made by IMMRSV" where people see them.** [BRAND.md](BRAND.md) says it in plain words.
+
+Not affiliated with Apple, Anthropic, OpenAI, Spotify, Cloudflare, or other products called Island.
