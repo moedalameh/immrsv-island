@@ -275,13 +275,15 @@ struct AgentGlyph: View {
 /// Waiting sessions come first: those are the ones you can do something about.
 struct AgentsCompact: View {
     let agents: AgentMonitor
+    /// Off when the other side of the notch shows it.
+    var showsState = true
     var body: some View {
         let waits = !agents.waiting.isEmpty
         let n = waits ? agents.waiting.count : agents.working.count
         HStack(spacing: 6) {
             // One icon per app that has something going on.
             HStack(spacing: -5) { ForEach(kinds(waits ? agents.waiting : agents.working), id: \.self) { AgentIcon(kind: $0, size: 16) } }
-            AgentGlyph(state: waits ? .needsYou : .working)
+            if showsState { AgentGlyph(state: waits ? .needsYou : .working) }
             if n > 1 { Text("\(n)").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(waits ? .orange : Color.down) }
         }
         .accessibilityElement(children: .ignore)
@@ -294,6 +296,13 @@ struct AgentsCompact: View {
 struct AgentsTime: View {
     let agents: AgentMonitor
     var body: some View {
+        HStack(spacing: 6) {
+            AgentGlyph(state: agents.waiting.isEmpty ? .working : .needsYou)
+            time
+        }
+    }
+
+    @ViewBuilder private var time: some View {
         if !agents.waiting.isEmpty {
             Text("Waiting").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.orange)
         } else if let start = agents.working.map(\.since).min() {

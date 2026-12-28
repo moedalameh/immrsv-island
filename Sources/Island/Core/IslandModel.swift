@@ -44,7 +44,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
 struct IslandAlert: Equatable, Identifiable {
     enum Style { case side, below }
     /// The height a `.below` alert adds under the notch.
-    static let cardHeight: CGFloat = 46
+    static let belowHeight: CGFloat = 30
     let id = UUID()
     var icon: String
     var tint: Color = .white
@@ -64,6 +64,12 @@ struct IslandAlert: Equatable, Identifiable {
 
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
 
+    /// The sides of a `.below` alert, wide enough for its status.
+    var belowWing: CGFloat {
+        let status = ((badge ?? "") as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .semibold)]).width
+        return max(IslandModel.wing, status + 28)
+    }
+
     /// Both sides use the same width so the island stays centred on the notch.
     var wing: CGFloat {
         func width(_ s: String) -> CGFloat {
@@ -80,7 +86,7 @@ struct IslandAlert: Equatable, Identifiable {
 final class IslandModel {
     enum Phase { case closed, hover, open }
 
-    static let wing: CGFloat = 74
+    nonisolated static let wing: CGFloat = 74
     static let openWidth: CGFloat = 620
 
     var phase: Phase = .closed
@@ -221,8 +227,8 @@ final class IslandModel {
             switch alert.style {
             case .side: s.width = notch.width + 2 * alert.wing
             case .below:
-                s.width = notch.width + 2 * Self.wing
-                s.height += IslandAlert.cardHeight
+                s.width = notch.width + 2 * alert.belowWing
+                s.height += IslandAlert.belowHeight
             }
         }
         if showsScene { s = CGSize(width: notch.width + 2 * HolidaySceneView.wing, height: notch.height + HolidaySceneView.drop) }

@@ -26,7 +26,7 @@ struct WingsView: View {
         } else if model.timer.isActive {
             TimerCompact(timer: model.timer)
         } else if model.showsAgents {
-            AgentsCompact(agents: model.agents)
+            AgentsCompact(agents: model.agents, showsState: model.showsPet)
         } else if model.settings.showSpeeds {
             if model.showsPet { bothSpeeds } else { speed(\.down, "arrow.down", .down) }
         }
@@ -129,41 +129,25 @@ struct AlertView: View {
             }
             .font(.system(size: 12, weight: .semibold)).frame(height: model.notch.height)
         case .below:
-            HStack(spacing: 11) {
-                mark
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(alert.title).font(.system(size: 12.5, weight: .semibold))
-                    HStack(spacing: 4) {
-                        if let badge = alert.badge {
-                            Text(badge).fontWeight(.semibold).foregroundStyle(alert.tint).layoutPriority(1)
-                            if !alert.value.isEmpty { Text("·").foregroundStyle(.white.opacity(0.4)) }
-                        }
-                        Text(alert.value).foregroundStyle(.white.opacity(0.6))
+            // What it is on the left, how it went on the right, and what it says under the notch.
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    glyph.frame(width: alert.belowWing)
+                    Color.clear.frame(width: model.notch.width)
+                    Group {
+                        if let badge = alert.badge { Text(badge).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(alert.tint).lineLimit(1) }
+                        else { Equalizer(isPlaying: true, color: model.media.accent).frame(width: 16, height: 13) }
                     }
-                    .font(.system(size: 11.5))
+                    .frame(width: alert.belowWing)
                 }
-                .lineLimit(1)
-                Spacer(minLength: 0)
-                if alert.badge == nil { Equalizer(isPlaying: true, color: model.media.accent).frame(width: 16, height: 13) }
+                .frame(height: model.notch.height)
+                HStack(spacing: 5) {
+                    Text(alert.title).fontWeight(.semibold).layoutPriority(1)
+                    Text(alert.value).foregroundStyle(.white.opacity(0.6))
+                }
+                .font(.system(size: 12)).lineLimit(1).padding(.horizontal, 18).frame(height: IslandAlert.belowHeight - 6)
+                .frame(width: model.notch.width + 2 * alert.belowWing)
             }
-            .padding(.horizontal, 16).frame(width: model.notch.width + 2 * IslandModel.wing, height: IslandAlert.cardHeight - 6)
-            .padding(.top, model.notch.height)
-        }
-    }
-
-    /// What the card is about, with how it went on its corner.
-    @ViewBuilder private var mark: some View {
-        if let image = alert.image {
-            Artwork(image: image, side: 30, radius: 7)
-                .overlay(alignment: .bottomTrailing) {
-                    if alert.badge != nil {
-                        Image(systemName: alert.icon).font(.system(size: 12, weight: .bold)).symbolRenderingMode(.palette).foregroundStyle(.white, alert.tint)
-                            .background(.black, in: .circle).offset(x: 4, y: 4)
-                    }
-                }
-        } else {
-            Image(systemName: alert.icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(alert.tint)
-                .frame(width: 30, height: 30).background(alert.tint.opacity(0.18), in: .circle)
         }
     }
 

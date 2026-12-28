@@ -88,7 +88,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
         clip.addSubview(pet); pet.frame = wings.frame
         let sw = model.notch.width + 2 * HolidaySceneView.wing
         clip.addSubview(scene); scene.frame = CGRect(x: -sw / 2, y: 0, width: sw, height: notch + HolidaySceneView.drop)
-        clip.addSubview(alert); alert.frame = CGRect(x: -w / 2, y: 0, width: w, height: notch + IslandAlert.cardHeight)
+        clip.addSubview(alert); alert.frame = CGRect(x: -w / 2, y: 0, width: w, height: notch + IslandAlert.belowHeight)
         let ow = IslandModel.openWidth
         clip.addSubview(header); header.frame = CGRect(x: -ow / 2, y: 0, width: ow, height: notch)
         for tab in IslandTab.allCases {
@@ -158,7 +158,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
         let open = model.phase == .open
         let size = model.size
         let new = Geometry(size: size,
-                           radius: open ? 32 : model.showsScene ? 16 : model.alert?.style == .below ? 22 : Self.notchRadius,
+                           radius: open ? 32 : model.showsScene ? 16 : model.alert?.style == .below ? 18 : Self.notchRadius,
                            flare: open ? 2 * Self.flareUnit : Self.flareUnit,
                            shadow: open ? 0.5 : 0)
         let old = geometry
