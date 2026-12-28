@@ -141,13 +141,7 @@ final class SystemStats {
 @MainActor
 final class AudioMonitor {
     var onDevice: ((String, String) -> Void)?
-    var onVolume: ((Double, Bool) -> Void)?
     private var device = AudioDeviceID(0)
-    private lazy var volumeListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-        MainActor.assumeIsolated { self?.volumeChanged() }
-    }
-    private static let volumeSel = AudioObjectPropertySelector(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
-
     init() {
         var a = Self.address(kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal)
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &a, .main) { [weak self] _, _ in
@@ -168,11 +162,6 @@ final class AudioMonitor {
     private func deviceChanged(notify: Bool) {
         guard let new: AudioDeviceID = Self.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, 0),
               new != 0, new != device else { return }
-        for sel in [Self.volumeSel, kAudioDevicePropertyMute] {
-            var a = Self.address(sel, kAudioDevicePropertyScopeOutput)
-            if device != 0 { AudioObjectRemovePropertyListenerBlock(device, &a, .main, volumeListener) }
-            AudioObjectAddPropertyListenerBlock(new, &a, .main, volumeListener)
-        }
         device = new
         guard notify else { return }
         let name = (Self.get(new, kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal, "" as CFString) ?? "Speakers" as CFString) as String
@@ -182,12 +171,6 @@ final class AudioMonitor {
             : transport == kAudioDeviceTransportTypeBluetooth || n.contains("headphone") ? "headphones"
             : transport == kAudioDeviceTransportTypeBuiltIn ? "laptopcomputer" : "hifispeaker.fill"
         onDevice?(name, icon)
-    }
-
-    private func volumeChanged() {
-        guard let v: Float32 = Self.get(device, Self.volumeSel, kAudioDevicePropertyScopeOutput, 0) else { return }
-        let m: UInt32 = Self.get(device, kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput, 0) ?? 0
-        onVolume?(Double(v), m != 0)
     }
 }
 

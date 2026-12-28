@@ -143,7 +143,8 @@ final class IslandController {
 
     func open(_ tab: IslandTab? = nil, pinned: Bool = false) {
         openTask?.cancel(); closeTask?.cancel()
-        let tab = tab ?? model.alert?.tab
+        // Arranging widgets keeps you on Home until Done.
+        let tab = model.isEditingHome ? nil : tab ?? model.alert?.tab
         model.clearAlert()
         if let tab { model.tab = tab }
         if model.phase != .open { haptic(); model.beginIntro() }

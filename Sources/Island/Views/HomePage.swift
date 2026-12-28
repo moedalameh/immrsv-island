@@ -178,7 +178,7 @@ struct HomeBoard: View {
 
     // MARK: Gallery
 
-    private static let scale: CGFloat = 0.48
+    private static let scale: CGFloat = 0.48, windowScale: CGFloat = 0.44, gridHeight: CGFloat = 220
     private var gallery: some View {
         VStack(alignment: .leading, spacing: isInWindow ? 10 : 7) {
             if isInWindow {
@@ -190,18 +190,27 @@ struct HomeBoard: View {
             } else {
                 Text(model.settings.home.free > 0 ? "Drag a widget to Home, or click to add it" : "Home is full. Collapse or remove a widget to make room.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).padding(.leading, 4)
             }
-            ScrollView(.horizontal) {
-                HStack(spacing: 10) { ForEach(HomeWidget.allCases.filter { !model.settings.home.contains($0) }) { option($0) } }
-                    .padding(.bottom, isInWindow ? 14 : 0)
+            if isInWindow {
+                // A grid that scrolls past two rows, so the window never grows.
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.size(2).width * Self.windowScale + 16), spacing: 10), count: 4), alignment: .leading, spacing: 10) { options }
+                }
+                .frame(maxHeight: Self.gridHeight)
+            } else {
+                ScrollView(.horizontal) { HStack(spacing: 10) { options } }
+                    .scrollIndicators(.never).scrollClipDisabled()
             }
-            .scrollIndicators(isInWindow ? .visible : .never).scrollClipDisabled(!isInWindow)
         }
+    }
+
+    private var options: some View {
+        ForEach(HomeWidget.allCases.filter { !model.settings.home.contains($0) }) { option($0) }
     }
 
     /// One widget you can add, alone in its container. All containers are the same size, whatever is in them.
     private func option(_ w: HomeWidget) -> some View {
         // Shows the design it would get. All of them, when Home is full.
-        let free = model.settings.home.free, fits = free > 0, isLarge = free != 1, s = Self.size(isLarge ? 2 : 1), k = Self.scale
+        let free = model.settings.home.free, fits = free > 0, isLarge = free != 1, s = Self.size(isLarge ? 2 : 1), k = isInWindow ? Self.windowScale : Self.scale
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return VStack(spacing: 6) {
             WidgetView(widget: w, model: model, isLarge: isLarge, isLive: isLive, isPreview: true)

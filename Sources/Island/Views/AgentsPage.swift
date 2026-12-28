@@ -244,7 +244,7 @@ private struct UsageLoading: View {
     }
 }
 
-/// The icon of the installed Claude or Codex app.
+/// The Claude or Codex mark, shipped with Island so it does not depend on their desktop apps.
 struct AgentIcon: View {
     let kind: Agent.Kind
     let size: CGFloat
@@ -253,36 +253,17 @@ struct AgentIcon: View {
         else { Image(systemName: "sparkles").font(.system(size: size * 0.6, weight: .semibold)).frame(width: size, height: size) }
     }
 
-    static let images: [Agent.Kind: NSImage] = {
-        func app(_ id: String) -> URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) }
-        var all: [Agent.Kind: NSImage] = [:]
-        if let u = app("com.anthropic.claudefordesktop") { all[.claude] = trimmed(NSWorkspace.shared.icon(forFile: u.path)) }
-        if let u = app("com.openai.codex") {
-            // Codex ships inside the ChatGPT app, with an icon of its own.
-            let own = NSImage(contentsOf: u.appending(path: "Contents/Resources/icon-codex-dark-color.png"))
-            all[.codex] = trimmed(own ?? NSWorkspace.shared.icon(forFile: u.path))
-        }
-        return all
-    }()
-
-    /// App icons carry a clear margin of a tenth on each side, which makes them look too small next to text.
-    private static func trimmed(_ image: NSImage) -> NSImage {
-        let side: CGFloat = 32
-        return NSImage(size: .init(width: side, height: side), flipped: false) { r in
-            NSGraphicsContext.current?.imageInterpolation = .high
-            image.draw(in: r.insetBy(dx: -side * 0.115, dy: -side * 0.115))
-            return true
-        }
+    static let images: [Agent.Kind: NSImage] = Agent.Kind.allCases.reduce(into: [:]) { all, kind in
+        all[kind] = Bundle.main.url(forResource: kind.rawValue.lowercased(), withExtension: "png").flatMap(NSImage.init(contentsOf:))
     }
 }
 
 struct AgentGlyph: View {
     let state: Agent.State
     var size: CGFloat = 13
-    var isSpinning = true
     var body: some View {
         switch state {
-        case .working: Spinner(color: .down, isSpinning: isSpinning).frame(width: size, height: size)
+        case .working: Spinner(color: .down).frame(width: size, height: size)
         case .needsYou: Image(systemName: "exclamationmark.bubble.fill").font(.system(size: size, weight: .semibold)).foregroundStyle(.orange)
         case .done: Image(systemName: "checkmark.circle.fill").font(.system(size: size, weight: .semibold)).foregroundStyle(.green)
         }
@@ -300,8 +281,7 @@ struct AgentsCompact: View {
         HStack(spacing: 6) {
             // One icon per app that has something going on.
             HStack(spacing: -5) { ForEach(kinds(waits ? agents.waiting : agents.working), id: \.self) { AgentIcon(kind: $0, size: 16) } }
-            // This one can be on screen for hours.
-            AgentGlyph(state: waits ? .needsYou : .working, isSpinning: Resources.shared.level == .full)
+            AgentGlyph(state: waits ? .needsYou : .working)
             if n > 1 { Text("\(n)").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(waits ? .orange : Color.down) }
         }
         .accessibilityElement(children: .ignore)
@@ -329,7 +309,6 @@ struct AgentsTime: View {
 /// A turning arc. Core Animation drives it in the window server, so it costs this app nothing per frame.
 struct Spinner: NSViewRepresentable {
     var color: Color
-    var isSpinning = true
 
     final class Arc: NSView {
         let track = CAShapeLayer(), arc = CAShapeLayer()
@@ -339,17 +318,13 @@ struct Spinner: NSViewRepresentable {
             for l in [track, arc] { l.fillColor = nil; l.lineWidth = 2.2; l.lineCap = .round; layer?.addSublayer(l) }
             arc.strokeEnd = 0.3
         }
-        private var isOn = false, wanted = false
         override func viewDidHide() { super.viewDidHide(); update() }
         override func viewDidUnhide() { super.viewDidUnhide(); update() }
-        override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); update() }
-        func spin(_ on: Bool) { wanted = on; update() }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); update() }
         private func update() {
-            let on = wanted && !isHiddenOrHasHiddenAncestor && superview != nil
-            guard on != isOn else { return }
-            isOn = on
-            arc.removeAnimation(forKey: "spin")
-            guard on else { return }
+            guard !isHiddenOrHasHiddenAncestor, window != nil else { return arc.removeAnimation(forKey: "spin") }
+            // Core Animation drops animations with the window, so ask the layer rather than remember.
+            guard arc.animation(forKey: "spin") == nil else { return }
             let a = CABasicAnimation(keyPath: "transform.rotation.z")
             a.fromValue = 0; a.toValue = -2 * Double.pi
             a.duration = 1; a.repeatCount = .infinity; a.isRemovedOnCompletion = false
@@ -368,7 +343,6 @@ struct Spinner: NSViewRepresentable {
     }
     func makeNSView(context: Context) -> Arc { Arc() }
     func updateNSView(_ v: Arc, context: Context) {
-        v.spin(isSpinning)
         v.arc.strokeColor = NSColor(color).cgColor
         v.track.strokeColor = NSColor(color).withAlphaComponent(0.25).cgColor
     }

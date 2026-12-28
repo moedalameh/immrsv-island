@@ -11,7 +11,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --arch $ARCH --show-bin-path)/Island" "$APP/Contents/MacOS/Island"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp Resources/AppIcon.icns LICENSE BRAND.md "$APP/Contents/Resources/"
+cp Resources/AppIcon.icns Resources/agents/* LICENSE BRAND.md "$APP/Contents/Resources/"
 # With an Apple Development certificate, macOS keeps the app's permissions between builds. "Valid" ones in the
 # keychain can still be revoked by Apple, and macOS blocks apps signed with those as malware, so ask Apple first.
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

@@ -124,36 +124,46 @@ struct AlertView: View {
                 }
                 .padding(.horizontal, 10).frame(width: alert.wing)
                 Color.clear.frame(width: model.notch.width)
-                Group {
-                    if let level = alert.level {
-                        Capsule().fill(.white.opacity(0.2)).frame(width: 64, height: 5)
-                            .overlay(alignment: .leading) { Capsule().fill(alert.tint).frame(width: max(5, 64 * level), height: 5) }
-                    } else {
-                        Text(alert.value).foregroundStyle(alert.tint).lineLimit(1).monospacedDigit()
-                    }
-                }
+                Text(alert.value).foregroundStyle(alert.tint).lineLimit(1).monospacedDigit()
                 .padding(.horizontal, 10).frame(width: alert.wing)
             }
             .font(.system(size: 12, weight: .semibold)).frame(height: model.notch.height)
         case .below:
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    glyph.frame(width: IslandModel.wing)
-                    Color.clear.frame(width: model.notch.width)
-                    Group {
-                        if let badge = alert.badge { Text(badge).font(.system(size: 11, weight: .semibold)).foregroundStyle(alert.tint) }
-                        else { Equalizer(isPlaying: true, color: model.media.accent).frame(width: 16, height: 13) }
+            HStack(spacing: 11) {
+                mark
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(alert.title).font(.system(size: 12.5, weight: .semibold))
+                    HStack(spacing: 4) {
+                        if let badge = alert.badge {
+                            Text(badge).fontWeight(.semibold).foregroundStyle(alert.tint).layoutPriority(1)
+                            if !alert.value.isEmpty { Text("·").foregroundStyle(.white.opacity(0.4)) }
+                        }
+                        Text(alert.value).foregroundStyle(.white.opacity(0.6))
                     }
-                    .frame(width: IslandModel.wing)
+                    .font(.system(size: 11.5))
                 }
-                .frame(height: model.notch.height)
-                HStack(spacing: 5) {
-                    Text(alert.title).fontWeight(.semibold).layoutPriority(1)
-                    Text(alert.value).foregroundStyle(.white.opacity(0.6))
-                }
-                .font(.system(size: 12)).lineLimit(1).padding(.horizontal, 18).frame(height: 24)
-                .frame(width: model.notch.width + 2 * IslandModel.wing)
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                if alert.badge == nil { Equalizer(isPlaying: true, color: model.media.accent).frame(width: 16, height: 13) }
             }
+            .padding(.horizontal, 16).frame(width: model.notch.width + 2 * IslandModel.wing, height: IslandAlert.cardHeight - 6)
+            .padding(.top, model.notch.height)
+        }
+    }
+
+    /// What the card is about, with how it went on its corner.
+    @ViewBuilder private var mark: some View {
+        if let image = alert.image {
+            Artwork(image: image, side: 30, radius: 7)
+                .overlay(alignment: .bottomTrailing) {
+                    if alert.badge != nil {
+                        Image(systemName: alert.icon).font(.system(size: 12, weight: .bold)).symbolRenderingMode(.palette).foregroundStyle(.white, alert.tint)
+                            .background(.black, in: .circle).offset(x: 4, y: 4)
+                    }
+                }
+        } else {
+            Image(systemName: alert.icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(alert.tint)
+                .frame(width: 30, height: 30).background(alert.tint.opacity(0.18), in: .circle)
         }
     }
 
@@ -214,6 +224,7 @@ struct HeaderView: View {
                     .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
                 }
             }
+            .disabled(model.isEditingHome).opacity(model.isEditingHome ? 0.3 : 1)
             .animation(.spring(response: 0.32, dampingFraction: 0.82), value: model.tab)
             .padding(.leading, 14)
             Spacer(minLength: model.notch.width)
@@ -223,6 +234,7 @@ struct HeaderView: View {
                     .padding(.trailing, 4).transition(.opacity)
             }
             IconButton(icon: "gearshape.fill", label: "Settings", box: 24, tint: .white.opacity(0.6)) { controller.close(); SettingsWindow.show() }
+                .disabled(model.isEditingHome).opacity(model.isEditingHome ? 0.3 : 1)
                 .padding(.trailing, 14)
         }
     }

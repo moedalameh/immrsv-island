@@ -15,8 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller = IslandController(model: model)
         SettingsWindow.model = model
         connectAlerts()
-        // Same as the switch in Settings, for setting up from the terminal.
-        if CommandLine.arguments.contains("--open-at-login") { Settings.shared.setLaunchAtLogin(true) }
+        Settings.shared.enableLaunchAtLoginOnce()
         if ProcessInfo.processInfo.environment["ISLAND_FRAMELOG"] != nil { FrameLog.start() }
         application(NSApp, open: early)
         early = []
@@ -34,11 +33,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             m.post(.init(icon: on ? "wifi" : "wifi.slash", tint: on ? .green : .red, title: on ? "Back online" : "No internet", value: on ? m.network.interfaceName : "Offline", duration: on ? 2.2 : 3.5, key: "net", glows: true))
         }
         m.audio.onDevice = { name, icon in m.post(.init(icon: icon, tint: .down, title: name, value: "Connected", duration: 2.8, key: "audio")) }
-        m.audio.onVolume = { v, muted in
-            guard s.volumeAlerts else { return }
-            let icon = muted || v == 0 ? "speaker.slash.fill" : v < 0.34 ? "speaker.wave.1.fill" : v < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
-            m.post(.init(icon: icon, title: muted ? "Muted" : "Volume", level: muted ? 0 : v, duration: 1.4, key: "volume"))
-        }
         m.clipboard.onCopy = { item in
             guard s.copyAlerts else { return }
             m.post(.init(icon: "doc.on.clipboard.fill", tint: .white, title: "Copied", value: item.sourceName ?? "", duration: 1.5, key: "copy"))
