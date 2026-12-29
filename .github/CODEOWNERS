@@ -1,6 +1,8 @@
 # Changes to these need the owner's approval, once the main branch requires code owner reviews.
 /LICENSE                             @moedalameh
 /BRAND.md                            @moedalameh
+/CONTRIBUTING.md                     @moedalameh
+/Resources/agents/NOTICE.txt         @moedalameh
 /AGENTS.md                           @moedalameh
 /README.md                           @moedalameh
 /docs/immrsv.svg                     @moedalameh

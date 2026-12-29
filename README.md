@@ -71,12 +71,14 @@ Nothing about you leaves your Mac. There is no account and no tracking.
 
 Have an enhancement or a bug fix? Fork this repository, make your change on a branch of your fork, then open a pull request to `main`.
 
-- Run `tests/run.sh` and `scripts/build.sh` first. Both have to pass.
-- Say in the pull request what changed and why. For a bug, say how to make it happen.
-- Keep the IMMRSV logo and credit ([BRAND.md](BRAND.md)). [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the code.
+[CONTRIBUTING.md](CONTRIBUTING.md) says what to check first and what you agree to: you keep your copyright, and IMMRSV may use your contribution in Island under this license and others.
 
 ## License
 
+© 2026 IMMRSV. Contributions are © their authors.
+
 [CPAL-1.0](LICENSE), an open source license with one special condition: **every copy and every changed version keeps the IMMRSV logo and "Made by IMMRSV" where people see them.** [BRAND.md](BRAND.md) says it in plain words.
+
+The Claude and Codex marks come from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT, see [NOTICE.txt](Resources/agents/NOTICE.txt)) and are trademarks of Anthropic and OpenAI.
 
 Not affiliated with Apple, Anthropic, OpenAI, Spotify, Cloudflare, or other products called Island.
