@@ -67,6 +67,14 @@ Nothing about you leaves your Mac. There is no account and no tracking.
 ./setup.sh --uninstall
 ```
 
+## Contribute
+
+Have an enhancement or a bug fix? Fork this repository, make your change on a branch of your fork, then open a pull request to `main`.
+
+- Run `tests/run.sh` and `scripts/build.sh` first. Both have to pass.
+- Say in the pull request what changed and why. For a bug, say how to make it happen.
+- Keep the IMMRSV logo and credit ([BRAND.md](BRAND.md)). [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the code.
+
 ## License
 
 [CPAL-1.0](LICENSE), an open source license with one special condition: **every copy and every changed version keeps the IMMRSV logo and "Made by IMMRSV" where people see them.** [BRAND.md](BRAND.md) says it in plain words.
