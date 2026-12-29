@@ -17,9 +17,11 @@ final class IslandPanel: NSPanel {
 final class IslandController {
     let model: IslandModel
     private let panel: IslandPanel
-    private static let canvas = CGSize(width: 760, height: 420)
+    private static let canvas = CGSize(width: 760, height: 480)
 
     private var isInside = false
+    /// Just after the welcome: open until the pointer has come and gone, or a click elsewhere.
+    private var staysUntilVisited = false
     private var openTask: Task<Void, Never>?
     private var closeTask: Task<Void, Never>?
     private var watchdog: Timer?
@@ -101,6 +103,7 @@ final class IslandController {
     }
 
     private func pointerEntered() {
+        if staysUntilVisited { staysUntilVisited = false; model.isPinned = false }
         closeTask?.cancel()
         startWatchdog()
         guard model.phase == .closed else { return }
@@ -118,7 +121,7 @@ final class IslandController {
     private func pointerLeft() {
         openTask?.cancel()
         if model.phase == .hover { model.phase = .closed }
-        guard model.phase == .open, !model.isPinned, !model.isEditingHome else { stopWatchdog(); return }
+        guard model.phase == .open, !model.isPinned, !model.isEditingHome, !model.showsWelcome else { stopWatchdog(); return }
         closeTask?.cancel()
         closeTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(260))
@@ -151,7 +154,21 @@ final class IslandController {
         model.phase = .open
         model.isPinned = pinned
         pointerMoved()
+        // Not behind the welcome, which can stay for a long time.
+        model.system.setActive(model.settings.hasChosen)
+    }
+
+    /// Opens by itself to say hello, but never over an app in full screen: there it waits until you come to it.
+    func welcome() { if !model.settings.hasChosen, !model.isFullscreen { open(.home, pinned: true) } }
+
+    func finishWelcome() {
+        haptic()
+        model.tab = .home
+        model.settings.hasChosen = true
         model.system.setActive(true)
+        // Home is smaller, so the pointer is outside it now without having left. It stays until you have been there.
+        model.isPinned = true
+        staysUntilVisited = true
     }
 
     func close() {
@@ -159,6 +176,7 @@ final class IslandController {
         model.endIntro()
         model.phase = .closed
         model.isPinned = false
+        staysUntilVisited = false
         model.isDropTarget = false
         model.isEditingHome = false
         model.system.setActive(false)
@@ -196,7 +214,7 @@ final class IslandController {
         global([.leftMouseDown, .rightMouseDown]) { [weak self] in
             guard let self else { return }
             self.dragCount = NSPasteboard(name: .drag).changeCount
-            if self.model.isPinned || self.model.isEditingHome, !self.hitRect.contains(NSEvent.mouseLocation) { self.close() }
+            if self.model.isPinned || self.model.isEditingHome || self.model.showsWelcome, !self.hitRect.contains(NSEvent.mouseLocation) { self.close() }
         }
 
         let local = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
@@ -234,7 +252,7 @@ final class IslandController {
 
     /// A file dragged near the notch opens the shelf to receive it.
     private func dragMoved() {
-        guard model.settings.shelfOnDrag else { return }
+        guard model.settings.shelfOnDrag, model.settings.hasChosen else { return }
         let pb = NSPasteboard(name: .drag)
         guard pb.changeCount != dragCount, pb.types?.contains(.fileURL) == true else { return }
         let zone = hitRect.insetBy(dx: -30, dy: -24)

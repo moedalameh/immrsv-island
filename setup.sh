@@ -53,7 +53,7 @@ check() {
   echo "ok: Swift $s"
 }
 
-KEYS="agents:watchesAgents music:showsMusic open-at-login:openAtLogin dev-servers:listsServers power-alerts:powerAlerts network-alerts:networkAlerts
+KEYS="agents:watchesAgents ask-claude-usage:asksUsage music:showsMusic open-at-login:openAtLogin dev-servers:listsServers power-alerts:powerAlerts network-alerts:networkAlerts
 audio-alerts:audioAlerts shortcuts:usesShortcuts shelf-on-drag:shelfOnDrag open-on-hover:openOnHover speeds-by-notch:showSpeeds speeds-in-bits:useBits clipboard-history:clipboardEnabled copy-alerts:copyAlerts
 track-alerts:trackAlerts agents-by-notch:showAgents agent-alerts:agentAlerts edge-light:edgeLight pet-by-notch:petByNotch
 pet-reminders:petReminders save-resources:savesResources check-speed:checksSpeed trackpad-taps:haptics"

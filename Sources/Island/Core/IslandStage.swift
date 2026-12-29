@@ -17,7 +17,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
     private let shadowLayer = CALayer()
     private let clip = FlippedView()
     private let flares = [CAShapeLayer(), CAShapeLayer()]
-    private let wings: Slot, pet: Slot, scene: Slot, alert: Slot, header: Slot, hints: Slot, intro: Slot
+    private let wings: Slot, pet: Slot, scene: Slot, alert: Slot, header: Slot, hints: Slot, intro: Slot, welcome: Slot
     private let light = EdgeLight()
     private var pages: [IslandTab: Slot] = [:]
 
@@ -44,6 +44,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
         hints = Slot(HintLayer(model: model))
         hints.isPassthrough = true
         intro = Slot(Intro(model: model))
+        welcome = Slot(WelcomePage(model: model) { [weak controller] in controller?.finishWelcome() })
         super.init(frame: frame)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
@@ -105,6 +106,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
             clip.addSubview(s)
             s.frame = CGRect(x: -ow / 2, y: notch, width: ow, height: tab.contentHeight + (tab == .home ? HomePage.galleryHeight : 0))
         }
+        clip.addSubview(welcome); welcome.frame = CGRect(x: -ow / 2, y: notch, width: ow, height: WelcomePage.height)
         clip.addSubview(intro); intro.frame = CGRect(x: -ow / 2, y: notch, width: ow, height: frame.height - notch)
         clip.addSubview(hints); hints.frame = CGRect(x: -ow / 2, y: 0, width: ow, height: frame.height)
 
@@ -210,15 +212,16 @@ final class IslandStage: NSView, NSMenuItemValidation {
         show(wings, !open && model.alert == nil && model.showsWings && !model.showsScene, animated)
         show(pet, !open && model.alert == nil && model.showsPet && !model.showsScene, animated)
         show(scene, model.showsScene, animated)
-        let isIntro = open && model.showsIntro
+        let isIntro = open && model.showsIntro, isWelcome = model.showsWelcome
         show(intro, isIntro, animated)
+        show(welcome, isWelcome, animated)
         show(hints, open && !isIntro, animated)
         // The control under a still pointer may be gone.
         if !open || model.tab != lastTab { HintModel.shared.clear() }
         lastTab = model.tab
         show(alert, !open && model.alert != nil, animated)
-        show(header, open && !isIntro, animated)
-        for (tab, s) in pages { show(s, open && !isIntro && model.tab == tab, animated) }
+        show(header, open && !isIntro && !isWelcome, animated)
+        for (tab, s) in pages { show(s, open && !isIntro && !isWelcome && model.tab == tab, animated) }
         CATransaction.commit()
         applyLight()
         controller.updateNumberKeys()
@@ -277,7 +280,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
 
     // Files can be dropped anywhere on the island.
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard !(sender.draggingSource is NSView), model.settings.shelfOnDrag || model.isShowing(.shelf) else { return [] }
+        guard !(sender.draggingSource is NSView), model.settings.hasChosen, model.settings.shelfOnDrag || model.isShowing(.shelf) else { return [] }
         if model.phase != .open || model.tab != .shelf { controller.open(.shelf) }
         model.endIntro()
         model.isDropTarget = true

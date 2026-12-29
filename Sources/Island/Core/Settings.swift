@@ -13,6 +13,8 @@ final class Settings {
     var useBits: Bool { didSet { store.set(useBits, forKey: "useBits") } }
     /// Read what Claude and Codex keep on this Mac. Off until you say so, like the clipboard, music and speed checks (`Permission`).
     var watchesAgents: Bool { didSet { store.set(watchesAgents, forKey: "watchesAgents") } }
+    /// Ask Claude's own command how much of the plan is used. Comes with `watchesAgents` when you turn that on, and goes off by itself.
+    var asksUsage: Bool { didSet { store.set(asksUsage, forKey: "asksUsage") } }
     var showsMusic: Bool { didSet { store.set(showsMusic, forKey: "showsMusic") } }
     var clipboardEnabled: Bool { didSet { store.set(clipboardEnabled, forKey: "clipboardEnabled") } }
     var copyAlerts: Bool { didSet { store.set(copyAlerts, forKey: "copyAlerts") } }
@@ -49,7 +51,7 @@ final class Settings {
     private init() {
         store.register(defaults: [
             // Never on without asking. tests/run.sh checks this.
-            "watchesAgents": false, "clipboardEnabled": false, "showsMusic": false, "checksSpeed": false, "hasChosen": false,
+            "watchesAgents": false, "asksUsage": false, "clipboardEnabled": false, "showsMusic": false, "checksSpeed": false, "hasChosen": false,
             "powerAlerts": true, "networkAlerts": true, "audioAlerts": true, "usesShortcuts": true, "shelfOnDrag": true, "listsServers": true,
             "openOnHover": true, "showSpeeds": true, "useBits": false,
             "copyAlerts": true, "trackAlerts": true, "haptics": true, "showAgents": true, "agentAlerts": true,
@@ -61,6 +63,7 @@ final class Settings {
         useBits = store.bool(forKey: "useBits")
         clipboardEnabled = store.bool(forKey: "clipboardEnabled")
         watchesAgents = store.bool(forKey: "watchesAgents")
+        asksUsage = store.bool(forKey: "asksUsage")
         showsMusic = store.bool(forKey: "showsMusic")
         powerAlerts = store.bool(forKey: "powerAlerts")
         networkAlerts = store.bool(forKey: "networkAlerts")

@@ -337,7 +337,7 @@ private struct SmallUsage: View {
         Button { model.tab = .agents } label: {
             Tile {
                 if !model.agents.hasUsage || Loading.isHeld {
-                    VStack(spacing: 9) { ForEach(AgentMonitor.installed, id: \.self) { k in HStack(spacing: 8) { AgentIcon(kind: k, size: 16); Skeleton().frame(height: 9); Skeleton().frame(height: 9) } } }
+                    VStack(spacing: 9) { ForEach(AgentMonitor.metered, id: \.self) { k in HStack(spacing: 8) { AgentIcon(kind: k, size: 16); Skeleton().frame(height: 9); Skeleton().frame(height: 9) } } }
                 } else if model.agents.usage.isEmpty {
                     Text("No usage recorded yet").font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
                 } else {
@@ -370,7 +370,7 @@ private struct LargeUsage: View {
         Button { model.tab = .agents } label: {
             Tile {
                 if !model.agents.hasUsage || Loading.isHeld {
-                    VStack(spacing: 22) { ForEach(AgentMonitor.installed, id: \.self) { k in HStack(spacing: 12) { AgentIcon(kind: k, size: 24); Skeleton().frame(height: 12); Skeleton().frame(height: 12) } } }
+                    VStack(spacing: 22) { ForEach(AgentMonitor.metered, id: \.self) { k in HStack(spacing: 12) { AgentIcon(kind: k, size: 24); Skeleton().frame(height: 12); Skeleton().frame(height: 12) } } }
                 } else if model.agents.usage.isEmpty {
                     EmptyState(icon: "chart.bar.fill", title: "No usage yet", detail: "It shows here once Claude or Codex records it.")
                 } else {

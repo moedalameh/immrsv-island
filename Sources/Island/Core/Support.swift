@@ -3,18 +3,23 @@
 import AppKit
 
 enum Shell {
-    /// Runs a tool off the main thread and returns its standard output.
-    static func run(_ path: String, _ args: [String]) async -> String {
+    /// Runs a tool off the main thread and returns its standard output. One that takes longer than `limit` seconds is stopped.
+    static func run(_ path: String, _ args: [String], environment: [String: String]? = nil, folder: URL? = nil, limit: Double? = nil) async -> String {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let p = Process(), out = Pipe()
                 p.executableURL = URL(fileURLWithPath: path)
                 p.arguments = args
+                if let environment { p.environment = environment }
+                if let folder { p.currentDirectoryURL = folder }
                 p.standardOutput = out
                 p.standardError = FileHandle.nullDevice
                 p.standardInput = FileHandle.nullDevice
                 guard (try? p.run()) != nil else { return cont.resume(returning: "") }
+                let stop = DispatchWorkItem { if p.isRunning { p.terminate() } }
+                if let limit { DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: stop) }
                 let data = out.fileHandleForReading.readDataToEndOfFile()
+                stop.cancel()
                 p.waitUntilExit()
                 cont.resume(returning: String(decoding: data, as: UTF8.self))
             }

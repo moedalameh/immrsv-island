@@ -3,8 +3,8 @@
 import SwiftUI
 
 extension Agent.State {
-    var title: String { switch self { case .needsYou: "Needs you"; case .working: "Working"; case .done: "Done" } }
-    var tint: Color { switch self { case .needsYou: .orange; case .working: .down; case .done: .green } }
+    var title: String { switch self { case .needsYou: "Needs you"; case .working: "Working"; case .open: "Open"; case .done: "Done" } }
+    var tint: Color { switch self { case .needsYou: .orange; case .working: .down; case .open: .gray; case .done: .green } }
 }
 
 struct AgentsPage: View {
@@ -53,7 +53,7 @@ struct AgentsPage: View {
                 }
             }
             if !model.agents.hasUsage || Loading.isHeld {
-                HStack(spacing: 8) { ForEach(AgentMonitor.installed, id: \.self) { UsageLoading(kind: $0) } }.frame(height: 52)
+                HStack(spacing: 8) { ForEach(AgentMonitor.metered, id: \.self) { UsageLoading(kind: $0) } }.frame(height: 52)
             } else if !model.agents.usage.isEmpty {
                 HStack(spacing: 8) { ForEach(model.agents.usage, id: \.kind) { UsageCard(usage: $0, tellsWhy: tellsWhy && $0.kind == .claude && $0.asOf.timeIntervalSinceNow < -16 * 60) } }.frame(height: 52)
             }
@@ -127,7 +127,7 @@ private struct AgentRow: View {
         .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 7).frame(minHeight: 46)
         .background { background }
         .contentShape(.rect)
-        .onTapGesture { if agent.link != nil, !confirming { open(agent) } }
+        .onTapGesture { if agent.canOpen, !confirming { open(agent) } }
         .onHover { hovering = $0; if !$0 { confirming = false } }
         .animation(.easeOut(duration: 0.12), value: hovering)
         .animation(.easeOut(duration: 0.12), value: confirming)
@@ -140,7 +140,7 @@ private struct AgentRow: View {
         switch agent.state {
         case .needsYou: shape.fill(.orange.opacity(hovering ? 0.26 : 0.18)).overlay { shape.strokeBorder(.orange.opacity(0.45)) }
         case .working: shape.fill(.white.opacity(hovering ? 0.15 : 0.09))
-        case .done: shape.fill(.white.opacity(hovering ? 0.1 : 0.035))
+        case .open, .done: shape.fill(.white.opacity(hovering ? 0.1 : 0.035))
         }
     }
 
@@ -156,11 +156,11 @@ private struct AgentRow: View {
                 } else if agent.state != .working {
                     IconButton(icon: "xmark", label: "Remove from this list", size: 10, box: 26, hasHint: true) { model.agents.hide(agent) }
                 }
-                if agent.link != nil, agent.state != .needsYou {
-                    IconButton(icon: "arrow.up.right", label: "Open in \(agent.kind.rawValue)", size: 11, box: 26) { open(agent) }
+                if agent.canOpen, agent.state != .needsYou {
+                    IconButton(icon: "arrow.up.right", label: agent.link == nil ? "Go to its window" : "Open in \(agent.kind.rawValue)", size: 11, box: 26) { open(agent) }
                 }
             }
-            if agent.state == .needsYou, agent.link != nil {
+            if agent.state == .needsYou, agent.canOpen {
                 Button { open(agent) } label: {
                     Text("Answer").font(.system(size: 11, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 11).frame(height: 24)
                         .background(.orange, in: .capsule)
@@ -180,6 +180,7 @@ private struct AgentRow: View {
         switch agent.state {
         case .working: "Working"
         case .needsYou: agent.detail.isEmpty ? "Waiting for you" : agent.detail
+        case .open: "Open in a terminal"
         case .done: agent.detail.isEmpty ? "Finished" : agent.detail
         }
     }
@@ -248,25 +249,17 @@ private struct UsageLoading: View {
     }
 }
 
-/// Tells Claude and Codex apart by two letters and a colour. Not their logos: those belong to Anthropic and OpenAI, and using them needs permission.
+/// The tool's own mark, so you see at a glance which one it is. They come with Island (Resources/agents) and belong to their owners.
 struct AgentIcon: View {
     let kind: Agent.Kind
     let size: CGFloat
     var body: some View {
-        Image(nsImage: Self.images[kind]!).resizable().interpolation(.high).frame(width: size, height: size).accessibilityLabel(kind.rawValue)
+        if let image = Self.images[kind] { Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size).accessibilityLabel(kind.rawValue) }
+        else { Image(systemName: "sparkles").font(.system(size: size * 0.6, weight: .semibold)).frame(width: size, height: size).accessibilityLabel(kind.rawValue) }
     }
 
     static let images: [Agent.Kind: NSImage] = Agent.Kind.allCases.reduce(into: [:]) { all, kind in
-        let (letters, tint): (String, NSColor) = kind == .claude ? ("Cl", .systemIndigo) : ("Cx", .systemTeal)
-        all[kind] = NSImage(size: CGSize(width: 64, height: 64), flipped: false) { r in
-            tint.blended(withFraction: 0.25, of: .black)!.setFill()
-            NSBezierPath(roundedRect: r, xRadius: 17, yRadius: 17).fill()
-            let base = NSFont.systemFont(ofSize: 34, weight: .bold)
-            let font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 34) } ?? base
-            let t = NSAttributedString(string: letters, attributes: [.font: font, .foregroundColor: NSColor.white]), s = t.size()
-            t.draw(at: CGPoint(x: (r.width - s.width) / 2, y: (r.height - s.height) / 2))
-            return true
-        }
+        all[kind] = Bundle.main.url(forResource: "\(kind)", withExtension: "png").flatMap(NSImage.init(contentsOf:))
     }
 }
 
@@ -277,6 +270,7 @@ struct AgentGlyph: View {
         switch state {
         case .working: Spinner(color: .down).frame(width: size, height: size)
         case .needsYou: Image(systemName: "exclamationmark.bubble.fill").font(.system(size: size, weight: .semibold)).foregroundStyle(.orange)
+        case .open: Image(systemName: "circle.fill").font(.system(size: size * 0.7, weight: .semibold)).foregroundStyle(.gray).frame(width: size, height: size)
         case .done: Image(systemName: "checkmark.circle.fill").font(.system(size: size, weight: .semibold)).foregroundStyle(.green)
         }
     }
@@ -293,15 +287,15 @@ struct AgentsCompact: View {
         let waits = !agents.waiting.isEmpty
         let n = waits ? agents.waiting.count : agents.working.count
         HStack(spacing: 6) {
-            // One icon per app that has something going on.
-            HStack(spacing: -5) { ForEach(kinds(waits ? agents.waiting : agents.working), id: \.self) { AgentIcon(kind: $0, size: 16) } }
+            // One icon per app that has something going on, three at most.
+            HStack(spacing: 3) { ForEach(kinds(waits ? agents.waiting : agents.working), id: \.self) { AgentIcon(kind: $0, size: 16) } }
             if showsState { AgentGlyph(state: waits ? .needsYou : .working) }
             if n > 1 { Text("\(n)").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(waits ? .orange : Color.down) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(waits ? "\(n) agents waiting for you" : "\(n) agents working")
     }
-    private func kinds(_ a: [Agent]) -> [Agent.Kind] { [.claude, .codex].filter { k in a.contains { $0.kind == k } } }
+    private func kinds(_ a: [Agent]) -> [Agent.Kind] { Array(Agent.Kind.allCases.filter { k in a.contains { $0.kind == k } }.prefix(3)) }
 }
 
 /// How long the longest-running turn has taken, or that someone is waiting.

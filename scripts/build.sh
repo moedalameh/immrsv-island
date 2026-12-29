@@ -13,7 +13,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --arch $ARCH --show-bin-path)/Island" "$APP/Contents/MacOS/Island"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp Resources/AppIcon.icns LICENSE BRAND.md "$APP/Contents/Resources/"
+cp Resources/AppIcon.icns Resources/agents/* LICENSE BRAND.md "$APP/Contents/Resources/"
 # Signed for this Mac only, which is all it needs here.
 ID=-
 if [ "${1:-}" = --certificate ]; then

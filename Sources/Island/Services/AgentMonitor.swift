@@ -2,45 +2,8 @@
 
 import AppKit
 
-/// One Claude or Codex session, as far as it matters at a glance.
-struct Agent: Identifiable, Equatable, Sendable {
-    enum Kind: String, CaseIterable, Sendable { case claude = "Claude", codex = "Codex" }
-    enum State: Int, Sendable { case needsYou, working, done }
-    let id: String
-    let kind: Kind
-    var title: String
-    var folder: String
-    var state: State
-    /// What it asks for or what it finished with. Empty while it works.
-    var detail = ""
-    /// When the state began. For a working session, when you sent the message.
-    var since: Date
-    /// How long the turn ran, once it has ended.
-    var worked: TimeInterval = 0
-    /// Blocked in the middle of a turn, on an approval or a question.
-    var isBlocked = false
-    /// The app has written its summary of the last turn, so `detail` is final.
-    var isSettled = true
-    var focused = Date.distantPast
-    var link: URL?
-    /// The process behind the session, while there is one. Codex runs all its sessions in one app, so it has none here.
-    var pid: Int32?
-}
-
-/// How much of a plan's limits is used, as the apps last recorded it.
-struct AgentUsage: Equatable, Sendable {
-    struct Window: Equatable, Sendable {
-        var name: String
-        /// 0...1, or nil when the last reading is older than the window itself.
-        var used: Double?
-        var resets: Date?
-    }
-    var kind: Agent.Kind
-    var windows: [Window]
-    var asOf: Date
-}
-
-/// Follows Claude and Codex sessions by reading the files both apps keep on this Mac, only while you allow it. Nothing is changed or sent.
+/// Follows AI agents by reading the files they keep on this Mac and seeing which run in a terminal, only while you allow it.
+/// Nothing is changed or sent. Only `ClaudeUsage` goes online, through Claude's own command, and it has its own switch.
 @MainActor @Observable
 final class AgentMonitor {
     private(set) var agents: [Agent]?
@@ -49,7 +12,14 @@ final class AgentMonitor {
     private(set) var usage: [AgentUsage] = []
     /// Usage has been read at least once.
     private(set) var hasUsage = false
-    static let installed = Agent.Kind.allCases.filter(isInstalled)
+    static let metered = Agent.Kind.metered.filter(isInstalled)
+    /// Whether Claude's command may be asked how much of the plan is used.
+    @ObservationIgnored var asksClaude = false { didSet { if !asksClaude { answer = nil; asked = .distantPast } } }
+    /// Someone is looking at the usage, so it should be fresh.
+    @ObservationIgnored var isUsageSeen: () -> Bool = { false }
+    @ObservationIgnored private var answer: AgentUsage?
+    @ObservationIgnored private var asked = Date.distantPast
+    @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored var onAlert: ((Agent) -> Void)?
     @ObservationIgnored private var seen: Set<String> = []
     @ObservationIgnored private var ending: [String: Date] = [:]
@@ -65,6 +35,7 @@ final class AgentMonitor {
         guard on else {
             reader = AgentReader()
             seen = []; ending = [:]
+            asking?.cancel(); asking = nil; answer = nil; asked = .distantPast
             update(\.agents, nil); update(\.waiting, []); update(\.usage, []); update(\.hasUsage, false)
             return
         }
@@ -87,6 +58,7 @@ final class AgentMonitor {
         seen.insert(key(a))
         update(\.waiting, waiting.filter { $0.id != a.id || $0.isBlocked })
         if let link = a.link { NSWorkspace.shared.open(link) }
+        else if let app = a.window { NSWorkspace.shared.openApplication(at: app, configuration: .init()) }
     }
 
     /// Ends the session's process. The conversation is kept by the app and carries on if you write in it again.
@@ -113,9 +85,28 @@ final class AgentMonitor {
 
     /// Only apps that are on this Mac. Files left behind by a removed app do not count.
     static func isInstalled(_ k: Agent.Kind) -> Bool {
-        let (app, tool) = k == .claude ? ("com.anthropic.claudefordesktop", "claude") : ("com.openai.codex", "codex")
-        if NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) != nil { return true }
-        return ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin"].contains { FileManager.default.isExecutableFile(atPath: $0 + "/" + tool) }
+        let app: String? = switch k { case .claude: "com.anthropic.claudefordesktop"; case .codex: "com.openai.codex"; default: nil }
+        if let app, NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) != nil { return true }
+        return AgentTools.find(k) != nil
+    }
+
+    /// Asks when someone looks and the reading is 2 minutes old, and every 10 minutes while Claude works. Without an answer
+    /// (not signed in, or an older version) it waits half an hour.
+    private func askClaude(now: Bool = false) async {
+        guard asksClaude, asking == nil else { await asking?.value; return }
+        let age = -asked.timeIntervalSinceNow, failed = asked != .distantPast && answer == nil
+        let isDue = now ? age > 10 : failed ? age > 1800 : age > 600 && !working.filter { $0.kind == .claude }.isEmpty || age > 120 && isUsageSeen() || asked == .distantPast
+        guard isDue, now || Resources.shared.level != .minimal, let tool = await reader.claudeTool() else { return }
+        asked = .now
+        let ask = Task {
+            let new = await ClaudeUsage.ask(tool)
+            guard !Task.isCancelled, asksClaude else { return }
+            if new != nil || now { answer = new ?? answer }
+            asking = nil
+        }
+        asking = ask
+        // Only the refresh button waits; the list goes on without it.
+        if now { await ask.value }
     }
 
     private func key(_ a: Agent) -> String { "\(a.id) \(Int(a.since.timeIntervalSince1970))" }
@@ -130,17 +121,23 @@ final class AgentMonitor {
         guard !isRefreshing, task != nil else { return }
         isRefreshing = true
         await reader.forgetUsage()
+        await askClaude(now: true)
         await refresh()
         isRefreshing = false
     }
 
     private func refresh() async {
         let codexRuns = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex").isEmpty
-        let kinds = Agent.Kind.allCases.filter(Self.isInstalled)
+        let kinds = Agent.Kind.metered.filter(Self.isInstalled)
         let new = await reader.read(kinds, codexRuns: codexRuns).filter { a in
             hidden[a.id].map { a.since.timeIntervalSince1970 > $0 } ?? true
         }
-        let used = await reader.usage(kinds)
+        await askClaude()
+        var used = await reader.usage(kinds)
+        // Whichever is newer: what the Claude app saved, or what the command said.
+        if let answer, answer.asOf > used.first(where: { $0.kind == .claude })?.asOf ?? .distantPast {
+            used = [answer.current] + used.filter { $0.kind != .claude }
+        }
         // Turned off while it was reading.
         guard task != nil, !Task.isCancelled else { return }
         update(\.usage, used)
@@ -177,9 +174,16 @@ actor AgentReader {
     private let recent: TimeInterval = 3 * 86400
     private let decoder = JSONDecoder()
 
-    func isSession(_ pid: Int32) -> Bool {
-        var b = [CChar](repeating: 0, count: 4096)
-        return proc_pidpath(pid, &b, 4096) > 0 && String(cString: b).hasSuffix("/claude") || home.path != NSHomeDirectory()
+    func isSession(_ pid: Int32) -> Bool { AgentTools.kind(pid) == .claude || home.path != NSHomeDirectory() }
+    func claudeTool() -> String? { AgentTools.find(.claude, home: home.path) }
+
+    private var running: (at: Date, all: [TerminalAgent]) = (.distantPast, [])
+    private var windows: [Int32: URL?] = [:]
+    private func window(_ pid: Int32) -> URL? {
+        if let w = windows[pid] { return w }
+        let w = AgentTools.window(of: pid)
+        windows[pid] = .some(w)
+        return w
     }
 
     // MARK: Usage
@@ -240,7 +244,13 @@ actor AgentReader {
     // MARK: Sessions
 
     func read(_ kinds: [Agent.Kind], codexRuns: Bool) -> [Agent] {
-        let all = (kinds.contains(.claude) ? claude() : []) + (kinds.contains(.codex) ? codex(isRunning: codexRuns) : [])
+        if running.at.timeIntervalSinceNow < -4 {
+            running = (.now, AgentTools.running())
+            windows = windows.filter { kill($0.key, 0) == 0 }
+        }
+        let open = Set(running.all.map(\.kind))
+        let all = (kinds.contains(.claude) || open.contains(.claude) ? claude() : [])
+            + (kinds.contains(.codex) || open.contains(.codex) ? codex(isRunning: codexRuns || open.contains(.codex)) : []) + gemini() + others()
         return all.sorted { ($0.state.rawValue, $1.since) < ($1.state.rawValue, $0.since) }
     }
 
@@ -266,7 +276,7 @@ actor AgentReader {
     private func claude() -> [Agent] {
         var live: [String: Live] = [:]
         for f in files(home.appending(path: ".claude/sessions")) where f.pathExtension == "json" {
-            guard let d = try? Data(contentsOf: f), let l = try? decoder.decode(Live.self, from: d), kill(l.pid, 0) == 0 else { continue }
+            guard let d = try? Data(contentsOf: f), let l = try? decoder.decode(Live.self, from: d), kill(l.pid, 0) == 0, !AgentTools.isOwn(l.pid) else { continue }
             live[l.hostSessionId ?? l.sessionId] = l
         }
         readLog()
@@ -291,7 +301,7 @@ actor AgentReader {
             found.append(Agent(id: id, kind: .claude, title: l.name ?? folder(l.cwd), folder: folder(l.cwd),
                                state: busy ? .working : l.status == "waiting" ? .needsYou : .done,
                                since: date((busy ? l.promptedAt : l.statusUpdatedAt) ?? l.startedAt),
-                               worked: worked(l.promptedAt, l.statusUpdatedAt), isBlocked: l.status == "waiting", pid: l.pid))
+                               worked: worked(l.promptedAt, l.statusUpdatedAt), isBlocked: l.status == "waiting", pid: l.pid, window: window(l.pid)))
         }
         return found
     }
@@ -438,8 +448,87 @@ actor AgentReader {
         return names.byID[id]
     }
 
+    // MARK: Gemini
+
+    private struct Chat {
+        var changed = Date.distantPast
+        var title: String?
+        var last: (state: Agent.State, at: Date, worked: Double, detail: String)?
+    }
+    private var chats: [URL: Chat] = [:]
+
+    /// Gemini CLI appends every message of a chat to one file, in a folder for each project.
+    private func gemini() -> [Agent] {
+        let cutoff = Date().addingTimeInterval(-recent)
+        var found: [Agent] = []
+        for dir in files(home.appending(path: ".gemini/tmp")) {
+            let all = files(dir.appending(path: "chats")).filter { $0.lastPathComponent.hasPrefix("session-") && $0.pathExtension == "jsonl" }
+                .compactMap { f in modified(f).map { (f, $0) } }.filter { $0.1 > cutoff }.sorted { $0.1 > $1.1 }
+            guard !all.isEmpty else { continue }
+            let root = (try? String(contentsOf: dir.appending(path: ".project_root"), encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? dir.lastPathComponent
+            let process = running.all.first { $0.kind == .gemini && same($0.folder, root) }
+            for (i, (f, changed)) in all.enumerated() {
+                if chats[f]?.changed != changed { chats[f] = chat(f, changed, chats[f]?.title) }
+                guard let c = chats[f], var last = c.last else { continue }
+                // Only the newest chat can be the one in the open window.
+                let isOpen = i == 0 && process.map { changed > $0.since } == true
+                if last.state == .working, !isOpen { last = (.done, changed, 0, "Stopped before it finished") }
+                found.append(Agent(id: f.lastPathComponent, kind: .gemini, title: c.title ?? folder(root), folder: folder(root), state: last.state, detail: last.detail,
+                                   since: last.at, worked: last.worked, window: isOpen ? process.flatMap { window($0.pid) } : nil))
+            }
+        }
+        return found
+    }
+
+    private func chat(_ f: URL, _ changed: Date, _ title: String?) -> Chat {
+        var c = Chat(changed: changed, title: title)
+        guard let size = size(f) else { return c }
+        func lines(_ from: UInt64, _ to: UInt64) -> [[String: Any]] {
+            (bytes(f, from, to) ?? Data()).split(separator: 10).compactMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        }
+        func text(_ v: Any?) -> String {
+            switch v {
+            case let s as String: s
+            case let d as [String: Any]: d["text"] as? String ?? ""
+            case let a as [Any]: a.map(text).joined()
+            default: ""
+            }
+        }
+        if c.title == nil {
+            c.title = lines(0, min(size, 200_000)).first { $0["type"] as? String == "user" && !text($0["content"]).isEmpty }.map { line(text($0["displayContent"] ?? $0["content"])) }
+        }
+        var asked: Date?
+        for l in lines(size > 1 << 20 ? size - 1 << 20 : 0, size) {
+            if let s = (l["$set"] as? [String: Any])?["summary"] as? String, !s.isEmpty { c.title = line(s) }
+            guard let type = l["type"] as? String, let at = (l["timestamp"] as? String).flatMap(parse) else { continue }
+            let said = text(l["content"])
+            switch type {
+            case "user": asked = at; c.last = (.working, at, 0, "")
+            // With tools to run, its turn goes on. Between tools the clock keeps counting from your message.
+            case "gemini" where (l["toolCalls"] as? [Any])?.isEmpty == false: c.last = (.working, asked ?? at, 0, "")
+            case "gemini": c.last = (.done, at, asked.map { at.timeIntervalSince($0) } ?? 0, line(said))
+            case "error": c.last = (.done, at, 0, "Stopped with an error")
+            case "info" where said.localizedCaseInsensitiveContains("cancelled"): c.last = (.done, at, 0, "Stopped")
+            default: break
+            }
+        }
+        return c
+    }
+
+    // MARK: Others
+
+    /// Agents whose files Island cannot read. That they are open, where and since when is all there is to say.
+    private func others() -> [Agent] {
+        running.all.compactMap { p in
+            guard p.kind != .claude, p.kind != .codex else { return nil }
+            if p.kind == .gemini, chats.contains(where: { $0.value.changed > p.since && $0.value.last != nil }) { return nil }
+            return Agent(id: "\(p.kind.rawValue) \(p.pid)", kind: p.kind, title: p.kind.rawValue, folder: folder(p.folder), state: .open, since: p.since, window: window(p.pid))
+        }
+    }
+
     // MARK: Helpers
 
+    private func same(_ a: String, _ b: String) -> Bool { URL(filePath: a).resolvingSymlinksInPath().path == URL(filePath: b).resolvingSymlinksInPath().path }
     private func parse(_ s: String) -> Date? { try? Date(s, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) }
     private func files(_ dir: URL) -> [URL] {
         (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []

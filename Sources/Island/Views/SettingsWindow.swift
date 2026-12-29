@@ -177,6 +177,7 @@ struct SettingsView: View {
             Section {
                 Toggle("Show working agents beside the notch", isOn: $s.showAgents)
                 Toggle("Alert when one finishes or needs you", isOn: $s.agentAlerts)
+                Toggle(isOn: $s.asksUsage) { Text("Ask Claude for your usage"); Text("Runs Claude's own command every few minutes. It asks Anthropic and costs no tokens. Off, Island only knows what the Claude app saves.") }
             }
             .disabled(!s.watchesAgents)
             if s.watchesAgents { Section("Usage") {

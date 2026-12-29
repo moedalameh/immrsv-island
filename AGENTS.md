@@ -28,7 +28,7 @@ Island is an app for the MacBook notch, made by IMMRSV. Most people who send you
 3. **Tell the person**, briefly:
    - It is running. Rest the pointer on the notch to open it, and right-click it for Settings.
    - Any warnings from step 1.
-   - A window asks what Island may do: follow Claude and Codex, keep clipboard history, show music, check the internet speed, open at login. All of it is off until they turn it on, there or later in Settings, under Privacy.
+   - The island opens by itself and asks what it may do: follow their AI agents, keep clipboard history, show music, check the internet speed, open at login. All of it is off until they turn it on, there or later in Settings, under Privacy.
 
 **Do not turn these five on for them** unless they told you to, by name. They read private things, use the internet or start by themselves, so it is the person's choice. The same goes for `./setup.sh --certificate`, which signs with the person's own Apple Development certificate: only when they ask for it.
 
@@ -49,7 +49,7 @@ The app does not need this folder afterwards. Run the same commands again to upd
 ./setup.sh --set copy-alerts=off edge-light=off
 ```
 
-`agents`, `clipboard-history`, `music`, `check-speed` and `open-at-login` are the five from step 3: only on the person's word.
+`agents`, `clipboard-history`, `music`, `check-speed` and `open-at-login` are the five from step 3: only on the person's word. `ask-claude-usage` belongs to `agents`: Island runs `claude -p /usage` every few minutes. It is off by default as well, so someone who uses Claude in a terminal and wants to see their usage needs both.
 
 This restarts Island. A pet only gets hungry and tired while its `pet` widget is on Home and the person is using the Mac. Do not delete the `petCare` setting: it is the pet's life so far.
 

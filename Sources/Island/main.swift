@@ -16,14 +16,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SettingsWindow.model = model
         connectAlerts()
         Settings.shared.applyRequestedLogin()
-        if !Settings.shared.hasChosen { Welcome.show() }
+        // Once the menu bar and this window have settled.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak controller] in controller?.welcome() }
         if ProcessInfo.processInfo.environment["ISLAND_FRAMELOG"] != nil { FrameLog.start() }
         application(NSApp, open: early)
         early = []
     }
 
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if Settings.shared.hasChosen { SettingsWindow.show() } else { Welcome.show() }
+        if Settings.shared.hasChosen { SettingsWindow.show() } else { controller.open(.home, pinned: true) }
         return false
     }
 
@@ -67,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let arg = u.pathComponents.dropFirst().first ?? ""
             switch u.host() {
             case "open": controller.open(IslandTab(rawValue: arg), pinned: true)
-            case "edit": controller.open(.home, pinned: true); model.isEditingHome = true
+            case "edit": controller.open(.home, pinned: true); model.isEditingHome = Settings.shared.hasChosen
             case "close": controller.close()
             case "timer": if let m = Double(arg), m > 0, m <= 1440 { model.timer.start(minutes: m) }
             case "settings": SettingsWindow.show()

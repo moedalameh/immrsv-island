@@ -13,16 +13,17 @@ For people and agents changing the code. Setting it up is in [AGENTS.md](../AGEN
 - `Core/HomeLayout.swift` – where the widgets are: two columns of two spaces, large ones take a column. All rules for dropping one are in `placing`, and a new one fills the space that is free (`add`). `expand` and `collapse` change it later.
 - `Views/HomePage.swift` – the board to arrange widgets on, shared by the island and Settings (`isInWindow`). `Views/Widgets.swift` – the widgets. Each has a small and a large design; a small one alone in its column shows the large one. Do not put the board in a `Form` or `List`: they take its drags.
 - `Views/Intro.swift` – "Made by IMMRSV", the first time the island opens. It counts as seen (`hasSeenIntro`) after 1.8 seconds or a click. Replay it with `-hasSeenIntro NO`; `ISLAND_STILL=1` shows the Reduce Motion version. `Core/Brand.swift` – the logo, name, website and credit line, with a check that they are intact ([BRAND.md](../BRAND.md)).
-- `Views/Permissions.swift` – what Island only does after a yes (`Permission`): agents, clipboard, music, speed checks, open at login. `Welcome` asks once, at first launch (`hasChosen`). They are off by default, and `tests/run.sh` checks that. Off means the work stops and what it had is cleared (`watch(false)`, from `IslandModel.followSwitches`), not that it is hidden. Anything new that reads something of the person's, uses the internet or starts by itself belongs here too, and everything else needs a switch.
+- `Views/Permissions.swift` – what Island only does after a yes (`Permission`): agents, clipboard, music, speed checks, open at login. `Views/Welcome.swift` asks inside the island, in place of its pages, until `hasChosen`. Replay it with `-hasChosen NO`. They are off by default, and `tests/run.sh` checks that. Off means the work stops and what it had is cleared (`watch(false)`, from `IslandModel.followSwitches`), not that it is hidden. Anything new that reads something of the person's, uses the internet or starts by itself belongs here too, and everything else needs a switch.
 - `Views/Skeleton.swift` – loading states: `.loading(…)`, `SkeletonRows`. Run with `ISLAND_LOADING=1` to hold them on.
 - `Views/Hint.swift` – tooltips. Use `.hint("…")`, not `.help("…")`: the system's do not show for an app that is never in front. They hide after 2.5 seconds. Only for what cannot be told by looking: an icon that could mean something else, or a fact that is not on screen. An `IconButton` shows its label only with `hasHint: true`.
 - `Core/Resources.swift` – how much Island may use. On low battery, in Low Power Mode, or with a hot, busy or full Mac it goes to `light` or `minimal`: check `Resources.shared.level` before anything that moves or polls on its own. Loading spinners are the exception: they always turn. `ISLAND_RESOURCES=light` holds a level.
 - `Services/InternetSpeed.swift` – how fast the connection is: a short check every minute while the speed is on screen (`watch`) and every 10 minutes otherwise, and the thorough test. `NetworkMonitor.swift` – what this Mac uses of it.
+- `Services/AgentTools.swift` – finds the agents' commands and the ones running in a terminal, and asks `claude` for usage.
 - `Services/` – also agents, clipboard, media, timer, power, audio, servers, shelf.
 
 ## Agents
 
-`Services/AgentMonitor.swift` only reads files the apps already keep. None of these formats are documented, so an app update can change them:
+`Services/AgentMonitor.swift` reads files the tools already keep. Except for `/usage`, none of these formats are documented, so an update can change them:
 
 | Shows | Read from |
 |---|---|
@@ -31,11 +32,14 @@ For people and agents changing the code. Setting it up is in [AGENTS.md](../AGEN
 | Claude waiting on an approval or question | `~/Library/Logs/Claude/main.log` |
 | Codex turns | `~/.codex/sessions/**/*.jsonl` (it does not record that it is waiting for an approval) |
 | Claude usage | `~/Library/Application Support/Claude/plan-usage-history.json`, which the Claude app writes every 5 to 15 minutes, and only if its menu bar icon was opened in the last 24 hours (`[plan-usage]` in `main.log`). Island shows a new reading within about 2 seconds |
+| Claude usage, with the `claude` command | `claude -p /usage --output-format stream-json`: `usage_report` in the answer (`SDKUsageReport` in the Agent SDK docs, from version 2.1.273). No tokens, no login in our hands: Anthropic does not allow other apps to read or use it, so never read the token from the keychain. Every 2 minutes while someone looks, every 10 while Claude works. The newer of the two readings shows |
+| Gemini CLI chats | `~/.gemini/tmp/<project>/chats/session-*.jsonl`, and `.project_root` next to `chats` for the folder. It does not record that it waits for an approval |
+| Cursor, Copilot, OpenCode, Qwen Code, Amp | only that they run in a terminal, where and since when (`AgentTools.running`) |
 | Codex usage | the last `rate_limits` in `~/.codex/sessions/**/*.jsonl` |
 
-`AgentIcon` draws two letters and a colour. Do not put the Claude or Codex logos back without written permission from Anthropic and OpenAI, and do not call Island a "Dynamic Island": that is a trademark of Apple.
+`AgentIcon` shows each tool's own mark, from `Resources/agents`. The owner of Island chose the real logos knowing that they are trademarks: use them only to say which tool a session belongs to, unchanged, and keep `NOTICE.txt`. Do not call Island a "Dynamic Island": that is a trademark of Apple.
 
-Ending a session sends SIGTERM to its process, after checking that it still is a `claude` process.
+Ending a session sends SIGTERM to its process, after checking that it still is a `claude` process. Clicking a session in a terminal brings that terminal app to the front; it cannot pick the tab.
 
 Run with `-watchesAgents YES -agentsHome <folder>` to read a test folder in place of the home folder.
 

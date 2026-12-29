@@ -31,6 +31,8 @@ struct PetScene: NSViewRepresentable {
     let isActive: Bool
     /// Keeps still beside the notch while the Mac is short on something.
     var isCalm = false
+    /// Stays in the middle of its room, for a hello above a text.
+    var isCentered = false
     /// The feelings it acts on. A preview has none.
     var mind: PetMind?
 
@@ -68,6 +70,7 @@ final class PetView: NSView {
     /// The places where the pet can be seen. Between them it walks behind the camera.
     private var spans: [ClosedRange<CGFloat>] {
         guard case .notch(let w, let side, let both) = scene?.place else {
+            if scene?.isCentered == true { return [bounds.midX...bounds.midX] }
             // Room for its head when it stands facing the edge.
             let m = 46 * scale
             return [m...max(m + 1, bounds.width - m)]

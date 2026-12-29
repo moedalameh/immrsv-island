@@ -126,6 +126,7 @@ final class IslandModel {
         }
         runScenes(after: 8)
         tune()
+        agents.isUsageSeen = { [weak self] in self.map { $0.isShowing(.agents) || $0.isShowing(.home) && $0.settings.home.contains(.usage) } ?? false }
         followSwitches()
         PetMind.shared.remind = { [weak self] pet, need, value in
             guard let self, self.phase == .closed, self.alert == nil, !self.showsScene, !self.isFullscreen else { return false }
@@ -137,8 +138,9 @@ final class IslandModel {
     /// What you did not allow does not run at all, and stops the moment you turn it off.
     private func followSwitches() {
         let on = withObservationTracking {
-            (agents: settings.watchesAgents, clipboard: settings.clipboardEnabled, music: settings.showsMusic, speed: settings.checksSpeed)
+            (agents: settings.watchesAgents, usage: settings.asksUsage, clipboard: settings.clipboardEnabled, music: settings.showsMusic, speed: settings.checksSpeed)
         } onChange: { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.followSwitches() } } }
+        agents.asksClaude = on.agents && on.usage
         agents.watch(on.agents); clipboard.watch(on.clipboard); media.watch(on.music)
         if checkedSpeed, !on.speed { speed.forget() }
         checkedSpeed = on.speed
@@ -182,6 +184,9 @@ final class IslandModel {
         // Someone who only brushed past the notch gets to see it next time.
         if Date().timeIntervalSince(introStart) > 1.8 { settings.hasSeenIntro = true }
     }
+
+    /// The island asks what it may do, in place of its pages, until you have answered.
+    var showsWelcome: Bool { phase == .open && !showsIntro && !settings.hasChosen }
 
     // MARK: Holiday scenes
 
@@ -234,7 +239,7 @@ final class IslandModel {
 
     var size: CGSize {
         if phase == .open {
-            return CGSize(width: Self.openWidth, height: notch.height + contentHeight(tab))
+            return CGSize(width: Self.openWidth, height: notch.height + (showsWelcome ? WelcomePage.height : contentHeight(tab)))
         }
         var s = CGSize(width: notch.width + (showsWings ? 2 * side : 0), height: notch.height)
         if let alert {
@@ -278,8 +283,8 @@ final class IslandModel {
         }
     }
 
-    struct LayoutKey: Equatable { var phase: Phase; var tab: IslandTab; var alert: String?; var size: CGSize; var showsIntro: Bool }
-    var layoutKey: LayoutKey { .init(phase: phase, tab: tab, alert: alert?.key, size: size, showsIntro: showsIntro) }
+    struct LayoutKey: Equatable { var phase: Phase; var tab: IslandTab; var alert: String?; var size: CGSize; var showsIntro: Bool; var showsWelcome: Bool }
+    var layoutKey: LayoutKey { .init(phase: phase, tab: tab, alert: alert?.key, size: size, showsIntro: showsIntro, showsWelcome: showsWelcome) }
 
     /// The light around the edge. `IslandStage` applies it separately from the layout.
     var lightMode: EdgeLight.Mode {
@@ -288,7 +293,7 @@ final class IslandModel {
     }
 
     /// Pages stay alive while hidden, so anything that polls or animates checks this first.
-    func isShowing(_ t: IslandTab) -> Bool { phase == .open && tab == t }
+    func isShowing(_ t: IslandTab) -> Bool { phase == .open && tab == t && !showsWelcome }
 
     func post(_ new: IslandAlert) {
         guard phase != .open else { return }
@@ -309,7 +314,7 @@ final class IslandModel {
     }
 
     func stepTab(_ delta: Int) {
-        guard !showsIntro, !isEditingHome else { return }
+        guard !showsIntro, !showsWelcome, !isEditingHome else { return }
         let all = IslandTab.allCases
         let i = all.firstIndex(of: tab)! + delta
         if all.indices.contains(i) { tab = all[i] }
