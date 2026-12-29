@@ -254,23 +254,24 @@ struct SettingsView: View {
             if let pet = s.pet {
                 let care = PetMind.shared.care(for: pet), isPaused = PetMind.shared.caring != pet
                 Section {
-                    level("Satisfaction", "heart.fill", care.satisfaction, .pink)
+                    level("Bond", "heart.fill", care.bond, .pink, low: 0)
                     level("Food", PetNeed.food.icon, care.food, PetNeed.food.tint)
                     level("Fun", PetNeed.fun.icon, care.fun, PetNeed.fun.tint)
                     level("Energy", PetNeed.energy.icon, care.energy, PetNeed.energy.tint)
+                    LabeledContent("Days in a row", value: care.streak.formatted())
                     LabeledContent("Time looked after", value: Duration.seconds(care.cared).formatted(.units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 2)))
                     Toggle("Remind me when it needs something", isOn: $s.petReminders)
                 } header: { Text(isPaused ? "\(pet.name) · Paused" : pet.name) } footer: {
                     Text(isPaused ? "Nothing changes while \(pet.name) is not on Home. Add the widget and it carries on from exactly here."
-                         : "It gets hungry, bored and tired during the day, and only you can put that right. It rests at night and while your Mac sleeps. Take the widget off Home to pause; nothing is lost.")
+                         : "It gets hungry, bored and tired while you use your Mac, and only you can put that right. It eats and plays when it wants to, not every time you click. The bond grows a little each day you feed it and play with it, so it takes weeks. Nothing changes while your Mac is closed, asleep or off.")
                 }
             }
     }
 
-    private func level(_ name: String, _ icon: String, _ v: Double, _ tint: Color) -> some View {
+    private func level(_ name: String, _ icon: String, _ v: Double, _ tint: Color, low: Double = PetMind.low) -> some View {
         LabeledContent {
             HStack(spacing: 10) {
-                Meter(value: v, tint: v < PetMind.low ? .red : tint, track: .primary.opacity(0.12)).frame(width: 180, height: 6)
+                Meter(value: v, tint: v < low ? .red : tint, track: .primary.opacity(0.12)).frame(width: 180, height: 6)
                 Text("\(Int((v * 100).rounded()))%").monospacedDigit().frame(width: 40, alignment: .trailing)
             }
         } label: { Label { Text(name) } icon: { Image(systemName: icon).foregroundStyle(tint) } }

@@ -1,56 +1,33 @@
 // Island by IMMRSV. CPAL-1.0: every copy keeps the IMMRSV logo and credit (LICENSE, Exhibit B).
 
-import Foundation
+import AppKit
 
-/// How one pet is doing. Each value is 0...1, except `cared`: the seconds it has been looked after.
-struct PetCare: Equatable {
-    var food = 0.75, fun = 0.7, energy = 0.8, cared = 0.0
-
-    /// One neglected need weighs as much as all of them together, so it cannot hide behind the others.
-    var satisfaction: Double { (min(food, fun, energy) + (food + fun + energy) / 3) / 2 }
-
-    init() {}
-    init(_ d: [String: Double]) { food = d["food"] ?? food; fun = d["fun"] ?? fun; energy = d["energy"] ?? energy; cared = d["cared"] ?? 0 }
-    var stored: [String: Double] { ["food": food, "fun": fun, "energy": energy, "cared": cared] }
-
-    /// `isResting`: at night, and while the Mac was asleep or off, it sleeps too.
-    mutating func pass(_ seconds: Double, isResting: Bool, isNapping: Bool) {
-        let h = seconds / 3600
-        food = max(0, food - h * (isResting ? 0.03 : 1.0 / 14))
-        fun = max(0, fun - h * (isResting ? 0.03 : 1.0 / 10))
-        energy = min(1, max(0, energy + h * (isResting ? 0.15 : isNapping ? 0.5 : -1.0 / 16)))
-        cared += seconds
-    }
-}
-
-/// What shows on a pet: in its face, its posture and the bubble over its head.
-enum PetFeeling: String, CaseIterable {
-    case happy, content, hungry, bored, sleepy, sad
-    var need: PetNeed? { switch self { case .hungry: .food; case .bored: .fun; case .sleepy: .energy; default: nil } }
-}
-
-extension PetCare {
-    /// The need that is worst off shows before it runs low, so you can tell without a reminder.
-    var feeling: PetFeeling {
-        if satisfaction < 0.2 { return .sad }
-        let worst = PetNeed.allCases.min { self[keyPath: $0.value] < self[keyPath: $1.value] }!
-        if self[keyPath: worst.value] < 0.4 { return switch worst { case .food: .hungry; case .fun: .bored; case .energy: .sleepy } }
-        return satisfaction > 0.72 ? .happy : .content
-    }
-}
-
-enum PetNeed: String, CaseIterable, Identifiable {
-    case food, fun, energy
-    var id: String { rawValue }
+extension PetNeed {
     var icon: String { switch self { case .food: "fork.knife"; case .fun: "tennisball.fill"; case .energy: "moon.zzz.fill" } }
     /// What the pet does when you see to it.
     var act: PetAct { switch self { case .food: .eat; case .fun: .play; case .energy: .sleep } }
-    var value: KeyPath<PetCare, Double> { switch self { case .food: \.food; case .fun: \.fun; case .energy: \.energy } }
     @MainActor func title(_ pet: PetKind) -> String { switch self { case .food: "Feed \(pet.name)"; case .fun: "Play with \(pet.name)"; case .energy: "Put \(pet.name) to bed" } }
 }
 
-/// Looks after the pets. While a pet's widget is on Home, time makes it hungry, bored and tired, and only you put that right.
-/// Without the widget everything stands still. Every pet keeps its own record, and nothing ever deletes one.
+extension PetRefusal {
+    @MainActor func text(_ pet: PetKind) -> String {
+        switch self {
+        case .full: "\(pet.name) is full"
+        case .justAte: "\(pet.name) just ate"
+        case .playedEnough: "\(pet.name) has played enough"
+        case .needsBreak: "\(pet.name) needs a break"
+        case .tooTired: "\(pet.name) is too tired"
+        case .notTired: "\(pet.name) is not tired"
+        case .asleep: "\(pet.name) is asleep"
+        }
+    }
+    /// How it says no. One that sleeps does not notice.
+    var act: PetAct? { switch self { case .full, .justAte: .groom; case .playedEnough, .needsBreak, .notTired: .stretch; case .tooTired: .yawn; case .asleep: nil } }
+}
+
+/// Looks after the pets. While a pet's widget is on Home and you are at your Mac, time makes it hungry, bored and tired, and only
+/// you put that right. Everything stands still without the widget, with the lid closed, and while you are away. The rules are in
+/// `PetCare`. Every pet keeps its own record, and nothing ever deletes one.
 @MainActor @Observable
 final class PetMind {
     static let shared = PetMind()
@@ -58,13 +35,14 @@ final class PetMind {
     /// The pet whose needs are running, or nothing while they are paused.
     private(set) var caring: PetKind?
     @ObservationIgnored private(set) var act = PetAct.idle
-    @ObservationIgnored private var since: Date
+    /// Counts only while the Mac is awake, so closing the lid costs nothing. Being switched off is not seen at all.
+    @ObservationIgnored private var since = ProcessInfo.processInfo.systemUptime
     @ObservationIgnored private var isSeen = false
     @ObservationIgnored private var reminded: Set<PetNeed> = []
     /// Tells the owner about a need that ran low. Returns false if it could not be shown now.
     @ObservationIgnored var remind: ((PetKind, PetNeed, Double) -> Bool)?
 
-    static let low = 0.25
+    nonisolated static let low = 0.25
 
     private init() {
         let store = UserDefaults.standard, s = Settings.shared
@@ -74,13 +52,19 @@ final class PetMind {
         // Before there was a record for each pet.
         if saved.isEmpty, let old = store.dictionary(forKey: "petMind") as? [String: Double], let pet = s.pet { saved[pet.rawValue] = PetCare(old) }
         records = saved
-        since = store.object(forKey: "petCareAt") as? Date ?? .now
         caring = s.home.contains(.pet) ? s.pet : nil
         settle()
         Task { [weak self] in while true { try? await Task.sleep(for: .seconds(60)); self?.settle() } }
     }
 
     static var isNight: Bool { let h = Calendar.current.component(.hour, from: .now); return h >= 23 || h < 7 }
+
+    private static var now: Double { Date().timeIntervalSince1970 }
+    private static var today: Int { Calendar.current.ordinality(of: .day, in: .era, for: .now) ?? 0 }
+    /// The screen is on and you used the Mac in the last five minutes.
+    private static var isOwnerHere: Bool {
+        CGDisplayIsAsleep(CGMainDisplayID()) == 0 && CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) < 300
+    }
 
     func care(for pet: PetKind) -> PetCare { records[pet.rawValue] ?? PetCare() }
 
@@ -97,17 +81,16 @@ final class PetMind {
         save()
     }
 
-    /// Something you did for it.
-    func look(after need: PetNeed) {
-        change { c in
-            switch need {
-            case .food: c.food = min(1, c.food + 0.35)
-            case .fun: c.fun = min(1, c.fun + 0.3); c.energy = max(0, c.energy - 0.05)
-            case .energy: c.energy = min(1, c.energy + 0.35)
-            }
-        }
+    /// Something you did for it. Returns why not, if it does not want it now.
+    @discardableResult
+    func look(after need: PetNeed) -> PetRefusal? {
+        var no: PetRefusal?
+        change { no = $0.look(after: need, at: Self.now, day: Self.today) }
+        return no
     }
-    func stroke() { change { $0.fun = min(1, $0.fun + 0.06) } }
+    func stroke() { change { $0.pet(at: Self.now, day: Self.today) } }
+    var isNapping: Bool { caring.map { care(for: $0).nap > 0 } ?? false }
+    func refusal(of need: PetNeed) -> PetRefusal? { caring.flatMap { care(for: $0).refusal(of: need, at: Self.now) } }
 
     func begin(_ new: PetAct) { settle(); act = new; isSeen = true }
     func leave() { settle(); isSeen = false }
@@ -119,30 +102,30 @@ final class PetMind {
         save()
     }
 
-    /// Counts the time since the last call. This runs at least every minute, so a longer gap means the Mac was asleep or off.
+    /// Counts the time since the last call, if you were here for it.
     private func settle() {
-        let gap = max(0, Date().timeIntervalSince(since))
-        since = .now
-        guard let caring else { return }
+        let up = ProcessInfo.processInfo.systemUptime, gap = max(0, up - since)
+        since = up
+        guard let caring, Self.isOwnerHere else { return }
         var c = care(for: caring)
-        c.pass(min(gap, 12 * 3600), isResting: gap > 300 || Self.isNight, isNapping: isSeen && act == .sleep)
+        c.pass(min(gap, 300), day: Self.today, isNight: Self.isNight, isDozing: isSeen && act == .sleep)
         records[caring.rawValue] = c
         save()
         reminded = reminded.filter { c[keyPath: $0.value] < Self.low + 0.15 }
         guard Settings.shared.petReminders, !Self.isNight else { return }
-        if let n = PetNeed.allCases.filter({ !reminded.contains($0) && c[keyPath: $0.value] < Self.low }).min(by: { c[keyPath: $0.value] < c[keyPath: $1.value] }),
+        if let n = PetNeed.allCases.filter({ !reminded.contains($0) && c[keyPath: $0.value] < Self.low && refusal(of: $0) == nil }).min(by: { c[keyPath: $0.value] < c[keyPath: $1.value] }),
            remind?(caring, n, c[keyPath: n.value]) == true { reminded.insert(n) }
     }
 
     private func save() {
         UserDefaults.standard.set(records.mapValues(\.stored), forKey: "petCare")
-        UserDefaults.standard.set(since, forKey: "petCareAt")
     }
 
     /// What it feels like doing next. `isLively` in its room, while you are looking at it.
     func next(isLively: Bool, after last: PetAct, pointerIsNear: Bool) -> PetAct {
         let night = Self.isNight, c = caring.map(care)
-        let isTired = (c?.energy ?? 1) < 0.3, isLow = (c?.satisfaction ?? 1) < 0.35
+        if let c, c.nap > 0 { return .sleep }
+        let isTired = (c?.energy ?? 1) < 0.3, isLow = (c?.comfort ?? 1) < 0.35
         let feeling = caring.map(feeling) ?? .content
         // Each feeling has its own way of showing.
         let shows: [(PetAct, Double)] = switch feeling {
@@ -157,7 +140,7 @@ final class PetMind {
         let own: Double = c == nil ? 1 : 0
         let odds: [(PetAct, Double)] = shows + (isLively
             ? isLow ? [(.idle, 6), (.groom, 1), (.walk, 1), (.yawn, 1), (.sleep, isTired ? 4 : 1), (.follow, pointerIsNear ? 4 : 0)]
-                : [(.walk, 2), (.run, 3), (.play, 3 * own), (.pounce, 3), (.spin, 1.2), (.follow, pointerIsNear ? 5 : 0), (.groom, 1), (.idle, 1.5), (.sleep, isTired ? 4 : 0)]
+                : [(.walk, 2), (.run, 3), (.play, 3 * own), (.pounce, 3), (.spin, 1.2), (.follow, pointerIsNear ? 2 + 6 * (c?.bond ?? 0.5) : 0), (.groom, 1), (.idle, 1.5), (.sleep, isTired ? 4 : 0)]
             // Calm beside your work. At night, or when tired, mostly naps.
             : [(.idle, 11), (.walk, isLow ? 1 : 4), (.groom, 2), (.stretch, 0.6), (.sleep, night ? 10 : isTired ? 12 : 1.5), (.eat, 0.4 * own), (.play, night ? 0 : 1.2 * own)])
         let free = odds.filter { $0.0 != last || $0.0 == .idle }

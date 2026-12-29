@@ -449,8 +449,14 @@ final class PetView: NSView {
         guard isRoom else { super.mouseDown(with: e); return }
         throwX = convert(e.locationInWindow, from: nil).x
         let isOnPet = abs(throwX - current) < 26 * scale
-        if isOnPet { scene?.mind?.stroke() } else { scene?.mind?.look(after: .fun) }
-        run(first: [isOnPet ? .cheer : .fetch])
+        let mind = scene?.mind
+        if isOnPet { mind?.stroke(); return run(first: [mind?.isNapping == true ? .sleep : .cheer]) }
+        // It always likes a ball, also when it does it no more good for now. Not when it sleeps or can hardly stand.
+        switch mind?.look(after: .fun) {
+        case .asleep: break
+        case .tooTired: run(first: [.yawn])
+        default: run(first: [.fetch])
+        }
     }
 }
 
@@ -461,6 +467,8 @@ struct PetTile: View {
     let isLarge: Bool
     let isLive: Bool
     var isPreview = false
+    /// Why it did not want what you just offered.
+    @State private var reply: String?
     private var light: Color {
         switch isPreview ? .content : PetMind.shared.feeling(of: kind) {
         case .happy: .yellow; case .content: .clear; case .hungry: .orange; case .bored: .gray; case .sleepy: .indigo; case .sad: .blue
@@ -484,8 +492,9 @@ struct PetTile: View {
 
     @ViewBuilder private func large(_ care: PetCare) -> some View {
             VStack(alignment: .leading, spacing: 4) {
-                Text(kind.name).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.85))
-                satisfaction(care, width: 64)
+                Text(reply ?? kind.name).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.85))
+                bond(care, width: 64)
+                if care.streak > 1 { Text("\(care.streak) days in a row").font(.system(size: 10, weight: .medium, design: .rounded)).foregroundStyle(.white.opacity(0.5)) }
             }
             .padding(.leading, 11).padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading).allowsHitTesting(false)
             // Leaves the corner to the X while editing.
@@ -495,28 +504,38 @@ struct PetTile: View {
     private func small(_ care: PetCare) -> some View {
         VStack(spacing: 8) {
             needs(care)
-            satisfaction(care, width: 52)
+            bond(care, width: 52)
         }
         .frame(maxHeight: .infinity).padding(.trailing, isPreview ? 16 : 10)
     }
 
-    private func satisfaction(_ care: PetCare, width: CGFloat) -> some View {
+    /// Grows over days, unlike the rings.
+    private func bond(_ care: PetCare, width: CGFloat) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: care.satisfaction < 0.35 ? "heart.slash.fill" : "heart.fill").font(.system(size: 9)).foregroundStyle(.pink)
-            Meter(value: care.satisfaction, tint: care.satisfaction < 0.35 ? .red : .pink).frame(width: width, height: 4)
-            Text("\(Int((care.satisfaction * 100).rounded()))%").font(.system(size: 10, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
+            Image(systemName: "heart.fill").font(.system(size: 9)).foregroundStyle(.pink)
+            Meter(value: care.bond, tint: .pink).frame(width: width, height: 4)
+            Text("\(Int((care.bond * 100).rounded()))%").font(.system(size: 10, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Satisfaction").accessibilityValue("\(Int(care.satisfaction * 100))%")
+        .accessibilityElement(children: .ignore).accessibilityLabel("Bond").accessibilityValue("\(Int(care.bond * 100))%")
+    }
+
+    private func offer(_ n: PetNeed) {
+        let no = PetMind.shared.look(after: n)
+        reply = no?.text(kind)
+        if let act = no == nil ? n.act : no?.act { model.petCommand = .init(act: act) }
     }
 
     private func needs(_ care: PetCare) -> some View {
             HStack(spacing: 6) {
                 ForEach(PetNeed.allCases) { n in
-                    CareButton(need: n, value: care[keyPath: n.value], title: n.title(kind), isWanted: !isPreview && PetMind.shared.feeling(of: kind).need == n) {
-                        PetMind.shared.look(after: n)
-                        model.petCommand = .init(act: n.act)
-                    }
+                    let no = isPreview ? nil : PetMind.shared.refusal(of: n)
+                    CareButton(need: n, value: care[keyPath: n.value], title: n.title(kind), refusal: no?.text(kind), isWanted: !isPreview && no == nil && PetMind.shared.feeling(of: kind).need == n) { offer(n) }
                 }
+            }
+            .task(id: reply) {
+                guard reply != nil else { return }
+                try? await Task.sleep(for: .seconds(2.5))
+                if !Task.isCancelled { reply = nil }
             }
     }
 }
@@ -526,16 +545,18 @@ private struct CareButton: View {
     let need: PetNeed
     let value: Double
     let title: String
+    /// Why it does not want this now.
+    let refusal: String?
     /// What its bubble asks for.
     let isWanted: Bool
     let action: () -> Void
     private var tint: Color { value < PetMind.low ? .red : need.tint }
     var body: some View {
         Button(action: action) {
-            Image(systemName: need.icon).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(value < PetMind.low ? .red : .white.opacity(0.85))
+            Image(systemName: need.icon).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(value < PetMind.low ? .red : .white.opacity(refusal == nil ? 0.85 : 0.35))
                 .frame(width: 28, height: 28).background(isWanted ? tint.opacity(0.3) : .white.opacity(0.06), in: .circle).overlay { Ring(value: value, tint: tint, width: 2.5).padding(1.25) }.contentShape(.circle)
         }
-        .buttonStyle(IslandButtonStyle(radius: 14)).accessibilityLabel(title).accessibilityValue("\(Int(value * 100))%")
+        .buttonStyle(IslandButtonStyle(radius: 14)).hint(refusal ?? "").accessibilityLabel(title).accessibilityValue("\(Int(value * 100))%").accessibilityHint(refusal ?? "")
     }
 }
 

@@ -48,7 +48,7 @@ The app does not need this folder afterwards. Run the same commands again to upd
 ./setup.sh --set copy-alerts=off check-speed=off
 ```
 
-This restarts Island. A pet only gets hungry and tired while its `pet` widget is on Home. Do not delete the `petCare` setting: it is the pet's life so far.
+This restarts Island. A pet only gets hungry and tired while its `pet` widget is on Home and the person is using the Mac. Do not delete the `petCare` setting: it is the pet's life so far.
 
 ## Control it
 

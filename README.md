@@ -41,7 +41,7 @@ On an M3 it uses 3 to 6% of one processor core and about 60 MB of memory, plus s
 - **Home:** widgets you arrange yourself, in two sizes.
 - **Agents:** what Claude and Codex are doing, when they need you, and how much of your plan is used.
 - **Clipboard** history, a **shelf** for files, **internet speed**, and the **dev servers** running on your Mac.
-- A pet that gets hungry, bored and sleepy, and small scenes on holidays.
+- A pet that gets hungry, bored and sleepy while you use your Mac, and grows closer to you over days of steady care. Small scenes on holidays.
 
 | To | Do this |
 |---|---|
