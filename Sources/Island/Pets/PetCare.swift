@@ -12,6 +12,8 @@ enum PetNeed: String, CaseIterable, Identifiable {
 enum PetFeeling: String, CaseIterable {
     case happy, content, hungry, bored, sleepy, sad
     var need: PetNeed? { switch self { case .hungry: .food; case .bored: .fun; case .sleepy: .energy; default: nil } }
+    /// Something you can put right.
+    var isNeedy: Bool { self != .happy && self != .content }
 }
 
 /// Why a pet does not want something now.
@@ -46,7 +48,8 @@ struct PetCare: Equatable {
     /// With less time than this at the Mac, a day without care is nobody's fault.
     private static let fairDay = 3 * 3600.0
 
-    /// Time spent at the Mac. `isNight`: it rests. `isDozing`: it fell asleep by itself.
+    /// Time spent at the Mac. `isNight`: it rests. `isDozing`: it fell asleep by itself, which it does a
+    /// lot. By day that only keeps it from getting more tired; a real rest is the nap you put it down for.
     mutating func pass(_ seconds: Double, day today: Int, isNight: Bool, isDozing: Bool) {
         turn(to: today)
         used += seconds
@@ -59,7 +62,7 @@ struct PetCare: Equatable {
         let h = (seconds - napped) / 3600
         food -= h * (isNight ? 0.03 : 1.0 / 14)
         fun -= h * (isNight ? 0.03 : 1.0 / 10)
-        energy += h * (isDozing ? 0.5 : isNight ? 0.15 : -1.0 / 16)
+        energy += h * (isNight ? 0.15 : isDozing ? 0 : -1.0 / 10)
         food = max(0, food); fun = max(0, fun); energy = min(1, max(0, energy))
     }
 
@@ -129,12 +132,20 @@ struct PetCare: Equatable {
     /// How its needs are met. One neglected need weighs as much as all of them together, so it cannot hide behind the others.
     var comfort: Double { (min(food, fun, energy) + (food + fun + energy) / 3) / 2 }
 
-    /// The need that is worst off shows before it runs low, so you can tell without a reminder.
-    var feeling: PetFeeling {
+    /// Below this, a need is urgent.
+    static let low = 0.25
+
+    /// What it asks for, the worst first. Never something it would refuse: a pet that just played does not beg for a game.
+    func wants(at now: Double) -> [PetNeed] {
+        PetNeed.allCases.filter { self[keyPath: $0.value] < 0.4 && refusal(of: $0, at: now) == nil }.sorted { self[keyPath: $0.value] < self[keyPath: $1.value] }
+    }
+    func isUrgent(at now: Double) -> Bool { wants(at: now).first.map { self[keyPath: $0.value] < Self.low } ?? false }
+
+    /// A need shows before it runs low, so you can tell without a reminder.
+    func feeling(at now: Double) -> PetFeeling {
+        guard let worst = wants(at: now).first else { return comfort > 0.72 ? .happy : .content }
         if comfort < 0.2 { return .sad }
-        let worst = PetNeed.allCases.min { self[keyPath: $0.value] < self[keyPath: $1.value] }!
-        if self[keyPath: worst.value] < 0.4 { return switch worst { case .food: .hungry; case .fun: .bored; case .energy: .sleepy } }
-        return comfort > 0.72 ? .happy : .content
+        return switch worst { case .food: .hungry; case .fun: .bored; case .energy: .sleepy }
     }
 
     // MARK: Saving

@@ -8,6 +8,8 @@ enum PetAct: Equatable {
     case makeWay
     /// How a feeling shows.
     case beg, mope, doze
+    /// Comes to get you, beside the notch.
+    case call
     /// Lies still, to save power.
     case lieDown
     /// Runs after a ball thrown to this x.
@@ -45,7 +47,7 @@ final class PetView: NSView {
     private var lastSize = CGSize.zero
     private var task: Task<Void, Never>?
     private let props = CALayer(), thought = CALayer()
-    private var thinks: (PetFeeling, CGFloat)?
+    private var thinks: (feeling: PetFeeling, isUrgent: Bool, side: CGFloat)?
     private var x: CGFloat = 0
     override var isFlipped: Bool { true }
 
@@ -156,7 +158,7 @@ final class PetView: NSView {
                 let act = queue.isEmpty ? self.next(after: last) : queue.removeFirst()
                 if act == .sleep, last != .sleep, queue.isEmpty {
                     // A nap is many breaths, one at a time, and ends with a stretch.
-                    queue = [.yawn] + Array(repeating: .sleep, count: .random(in: 5...10)) + [.stretch]
+                    queue = [.yawn] + Array(repeating: .sleep, count: self.isAsking ? 1 : .random(in: 5...10)) + [.stretch]
                     last = .sleep
                     continue
                 }
@@ -171,6 +173,7 @@ final class PetView: NSView {
         if scene?.isCalm == true, !isRoom { return scene?.mood == .waiting && last != .wave && last != .lieDown ? .wave : .lieDown }
         switch scene?.mood ?? .free {
         case .waiting: return .wave
+        case _ where !isRoom && scene?.mind?.callsNow() == true: return .call
         case .music: return isRoom && last == .groove ? .spin : .groove
         case .hello where last != .cheer: return .cheer
         default: break
@@ -187,8 +190,9 @@ final class PetView: NSView {
         rig.look(0, 0); gazed = .zero
         rig.feel(feeling)
         if !isRoom, act != .walk, act != .makeWay { try await settle(lying: act == .sleep || act == .lieDown) }
-        // Beside the notch now and then, in its room for as long as it sits still.
-        think([.beg, .mope, .doze].contains(act) || act == .idle && (isRoom || Bool.random()) || isRoom && [.yawn, .groom].contains(act) ? feeling : nil)
+        // Beside the notch always, so one look is enough. In its room for as long as it sits still.
+        think(!isRoom || [.beg, .mope, .doze, .idle, .yawn, .groom].contains(act) ? feeling : nil)
+        if !isRoom { insist() }
         switch act {
         case .idle:
             rig.idle(isLively: isRoom)
@@ -211,7 +215,14 @@ final class PetView: NSView {
                 let to = clamped(p.x)
                 if abs(to - x) > 14 { try await go(to: to, at: 150) { rig.run() } } else { rig.idle(isLively: true); gaze(); try await wait(0.7) }
             }
-        case .sleep: rig.sleep(); zzz(); try await wait(isRoom ? .random(in: 5...7) : .random(in: 14...20))
+        case .call:
+            // Across to the other side if it has both, else to the edge and back.
+            let mid = center(near: x), span = spans.first { !$0.contains(x) } ?? spans[0]
+            try await go(to: span.contains(x) ? (mid < bounds.midX ? span.lowerBound : span.upperBound) : center(near: (span.lowerBound + span.upperBound) / 2), at: 90) { rig.run() }
+            for _ in 0..<2 { rig.call(); insist(); try await wait(1.24); rig.wave(); try await wait(2.4) }
+            rig.idle(isLively: false)
+            try await wait(2)
+        case .sleep: rig.sleep(); if isRoom || !isAsking { zzz() }; try await wait(isRoom ? .random(in: 5...7) : .random(in: 14...20))
         case .beg: bowl(isFull: false); rig.beg(); try await wait(isRoom ? 3.6 : .random(in: 10...14))
         case .mope: rig.mope(); try await wait(isRoom ? 3.4 : .random(in: 12...18))
         case .doze: rig.doze(); try await wait(isRoom ? 3.5 : 3.6)
@@ -258,12 +269,21 @@ final class PetView: NSView {
     }
     @discardableResult
     private func slide(to: CGFloat, time: Double) -> Double {
+        if !isRoom, thinks != nil { think(feeling, at: to) }
         let a = CABasicAnimation(keyPath: "position.x")
         a.fromValue = x; a.toValue = to; a.duration = time
         CATransaction.begin(); CATransaction.setDisableActions(true)
         rig?.root.position.x = to
         CATransaction.commit()
         rig?.root.add(a, forKey: "walk")
+        if !isRoom, let t = thinks {
+            // Its bubble comes along.
+            // On foot it stretches its head forward, so the bubble keeps ahead of that.
+            let b = CAKeyframeAnimation(keyPath: "position.x"), near = t.side * 19, ahead = near + (t.side * (to - x) > 0 ? t.side * 9 : 0)
+            b.values = [x + near, x + ahead, to + ahead, to + near].map { NSNumber(value: Double($0)) }
+            b.keyTimes = [0, 0.08, 0.92, 1]; b.duration = time
+            thought.add(b, forKey: "walk")
+        }
         return time
     }
 
@@ -331,40 +351,50 @@ final class PetView: NSView {
 
     private var feeling: PetFeeling { scene.flatMap { s in s.mind?.feeling(of: s.kind) } ?? .content }
 
-    /// A bubble over its head with what it misses, in the same sign and colour as the button that helps.
-    private func think(_ f: PetFeeling?) {
-        let icon: String, tint: NSColor
-        switch f {
-        case .hungry, .bored, .sleepy: icon = f!.need!.icon; tint = NSColor(f!.need!.tint).blended(withFraction: 0.18, of: .black)!
-        case .sad: icon = "heart.slash.fill"; tint = .systemPink
-        default:
+    private var isAsking: Bool { feeling.isNeedy }
+
+    /// A bubble over its head with what it misses, in the same sign and colour as the button that helps. Red when it is urgent.
+    /// `goal` is where the pet stands, or is going.
+    private func think(_ f: PetFeeling?, at goal: CGFloat? = nil) {
+        guard let f, f.isNeedy else {
             thinks = nil
             thought.sublayers?.forEach { $0.removeFromSuperlayer() }
             return
         }
+        let goal = goal ?? x, isUrgent = !isRoom && scene.map { s in s.mind?.isUrgent(s.kind) == true } == true
+        let icon = f.need?.icon ?? "heart.slash.fill", tint: NSColor = f.need.map { NSColor($0.tint).blended(withFraction: 0.18, of: .black)! } ?? .systemPink
         // Away from the notch, and never past the edge of what can be seen.
-        var side: CGFloat = isRoom ? (x > bounds.midX ? -1 : 1) : (x < bounds.midX ? -1 : 1)
-        if !isRoom, case .notch(let w, let room, _)? = scene?.place, abs(x - bounds.midX) - w / 2 > room - 29 { side *= -1 }
+        var side: CGFloat = isRoom ? (goal > bounds.midX ? -1 : 1) : (goal < bounds.midX ? -1 : 1)
+        if !isRoom, case .notch(let w, let room, _)? = scene?.place, abs(goal - bounds.midX) - w / 2 > room - 29 { side *= -1 }
         let r: CGFloat = isRoom ? 12 : 6.5, reach: CGFloat = isRoom ? 37 * scale : 19
-        let at = CGPoint(x: x + side * reach, y: isRoom ? floor - 45 * scale : 9)
-        if let t = thinks, t.0 == f, t.1 == at.x { return }
-        thinks = (f!, at.x)
-        thought.sublayers?.forEach { $0.removeFromSuperlayer() }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        thought.position = at
-        let white = NSColor(white: 0.96, alpha: 1)
+        defer { CATransaction.commit() }
+        thought.position = CGPoint(x: goal + side * reach, y: isRoom ? floor - 45 * scale : 9)
+        if let t = thinks, t == (f, isUrgent, side) { return }
+        thinks = (f, isUrgent, side)
+        thought.sublayers?.forEach { $0.removeFromSuperlayer() }
+        let fill = isUrgent ? NSColor.systemRed : NSColor(white: 0.96, alpha: 1)
         for (dx, dy, s) in [(0.0, 0.0, 1.0), (-0.95, 0.95, 0.27), (-1.32, 1.4, 0.15)] as [(CGFloat, CGFloat, CGFloat)] {
-            shape(CGPath(ellipseIn: CGRect(x: side * dx * r - s * r, y: dy * r - s * r, width: 2 * s * r, height: 2 * s * r), transform: nil), white, in: thought)
+            shape(CGPath(ellipseIn: CGRect(x: side * dx * r - s * r, y: dy * r - s * r, width: 2 * s * r, height: 2 * s * r), transform: nil), fill, in: thought)
         }
-        let config = NSImage.SymbolConfiguration(pointSize: r * 1.05, weight: .bold).applying(.init(paletteColors: [tint]))
+        let config = NSImage.SymbolConfiguration(pointSize: r * 1.05, weight: .bold).applying(.init(paletteColors: [isUrgent ? .white : tint]))
         if let i = NSImage(systemSymbolName: icon, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
             let l = CALayer(); l.contents = i.layerContents(forContentsScale: 3); l.contentsScale = 3
             l.bounds.size = i.size; thought.addSublayer(l)
         }
-        CATransaction.commit()
         let pop = CASpringAnimation(keyPath: "transform.scale")
         pop.fromValue = 0.2; pop.toValue = 1; pop.damping = 13; pop.stiffness = 220; pop.duration = pop.settlingDuration
         thought.add(pop, forKey: "pop")
+    }
+
+    /// An urgent bubble beats twice, then holds still until the next thing the pet does.
+    private func insist() {
+        guard thinks?.isUrgent == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let a = CAKeyframeAnimation(keyPath: "transform.scale")
+        a.values = [1, 1.18, 1]; a.duration = 0.6; a.repeatCount = 2
+        a.timingFunctions = [.easeInEaseOut, .easeInEaseOut].map { CAMediaTimingFunction(name: $0) }
+        a.calm()
+        thought.add(a, forKey: "beat")
     }
 
     private func drawBall(in b: CALayer) {

@@ -625,6 +625,13 @@ final class PetRig {
         for (i, e) in ears.enumerated() { loop(e, "transform.rotation.z", [0, i == 0 ? 0.35 : -0.35, 0], 0.62) }
     }
 
+    /// Two hops to get noticed, without the happy face.
+    func call() {
+        rest(); set(.sit); eyes(.open)
+        loop(hop, "position.y", [0, 1.2, -8, 0, 0], 0.62, times: [0, 0.18, 0.5, 0.84, 1], repeats: 2)
+        wag(0.4, 0.31, 4)
+    }
+
     /// Nods along to music.
     func groove() {
         rest(); set(.sit); eyes(.happy); tongue.opacity = 0

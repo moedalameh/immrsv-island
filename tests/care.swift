@@ -52,7 +52,19 @@ check("nothing lost while closed", away.bond == 1 && away.streak == 30 && away.f
 // A short day is nobody's fault, a long one without care is.
 c = close; workday(&c, 31, hours: 1) { _, _ in }; workday(&c, 32, care: kind(32)); check("short day", c.streak == 31 && c.bond == 1)
 c = close; workday(&c, 31) { _, _ in }; c.pass(1, day: 32, isNight: false, isDozing: false); check("neglect \(c.bond)", abs(c.bond - 0.96) < 0.001 && c.streak == 0)
-check("neglect shows \(c.feeling)", [.sad, .hungry, .bored].contains(c.feeling))
+check("neglect shows", c.feeling(at: at(32, 9)).isNeedy && c.isUrgent(at: at(32, 9)))
+
+// Its own dozing is no rest by day, or it would never need its bed.
+c = PetCare(["energy": 0.8]); c.pass(hour, day: 1, isNight: false, isDozing: true); check("a doze is no rest \(c.energy)", c.energy == 0.8)
+c.pass(hour, day: 1, isNight: false, isDozing: false); check("tires while awake \(c.energy)", abs(c.energy - 0.7) < 0.001)
+c.pass(hour, day: 1, isNight: true, isDozing: true); check("rests at night \(c.energy)", abs(c.energy - 0.85) < 0.001)
+
+// It asks for what helps, the worst first, and never for what it would refuse.
+c = PetCare(["food": 0.35, "fun": 0.3, "energy": 0.8]); check("worst first", c.wants(at: at(1, 9)) == [.fun, .food] && c.feeling(at: at(1, 9)) == .bored && !c.isUrgent(at: at(1, 9)))
+c = PetCare(["food": 0.8, "fun": 0.0, "energy": 0.8]); check("urgent", c.isUrgent(at: at(1, 9)))
+_ = c.look(after: .fun, at: at(1, 9), day: 1); check("does not beg for what it just had", c.fun < 0.4 && !c.feeling(at: at(1, 9.1)).isNeedy && !c.isUrgent(at: at(1, 9.1)))
+check("asks again after its break", c.feeling(at: at(1, 10.1)) == .bored)
+c = PetCare(["energy": 0.1]); _ = c.look(after: .energy, at: at(1, 9), day: 1); check("quiet in its nap", !c.feeling(at: at(1, 9)).isNeedy)
 
 // A pet from before the bond.
 c = PetCare(["food": 0.5, "fun": 0.4, "energy": 0.9, "cared": 14 * hour]); check("old pet \(c.bond)", c.food == 0.5 && c.cared == 14 * hour && abs(c.bond - 0.27) < 0.001)

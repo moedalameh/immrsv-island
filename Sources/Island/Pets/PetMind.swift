@@ -38,11 +38,13 @@ final class PetMind {
     /// Counts only while the Mac is awake, so closing the lid costs nothing. Being switched off is not seen at all.
     @ObservationIgnored private var since = ProcessInfo.processInfo.systemUptime
     @ObservationIgnored private var isSeen = false
-    @ObservationIgnored private var reminded: Set<PetNeed> = []
+    /// When it last told you about a need, in seconds the Mac was awake.
+    @ObservationIgnored private var reminded: [PetNeed: Double] = [:]
+    @ObservationIgnored private var called = -Double.infinity
     /// Tells the owner about a need that ran low. Returns false if it could not be shown now.
     @ObservationIgnored var remind: ((PetKind, PetNeed, Double) -> Bool)?
 
-    nonisolated static let low = 0.25
+    nonisolated static let low = PetCare.low
 
     private init() {
         let store = UserDefaults.standard, s = Settings.shared
@@ -69,15 +71,26 @@ final class PetMind {
     func care(for pet: PetKind) -> PetCare { records[pet.rawValue] ?? PetCare() }
 
     /// Without someone looking after it, it has nothing to complain about. ISLAND_FEELING holds one, for development.
-    func feeling(of pet: PetKind) -> PetFeeling { Self.held ?? (pet == caring ? care(for: pet).feeling : .content) }
+    func feeling(of pet: PetKind) -> PetFeeling { Self.held ?? (pet == caring ? care(for: pet).feeling(at: Self.now) : .content) }
     @ObservationIgnored private static let held = ProcessInfo.processInfo.environment["ISLAND_FEELING"].flatMap(PetFeeling.init)
+
+    func isUrgent(_ pet: PetKind) -> Bool { Self.held.map { $0 == .sad } ?? (pet == caring && care(for: pet).isUrgent(at: Self.now)) }
+
+    /// Beside the notch, a pet that needs something comes to get you now and then, more often when it is urgent. Not at night.
+    func callsNow() -> Bool {
+        guard let caring, feeling(of: caring).isNeedy, !Self.isNight else { called = -.infinity; return false }
+        let up = ProcessInfo.processInfo.systemUptime
+        guard up - called >= (isUrgent(caring) ? 45 : 90) else { return false }
+        called = up
+        return true
+    }
 
     /// The pet or the Home widgets changed.
     func settingsChanged() {
         let now = Settings.shared.home.contains(.pet) ? Settings.shared.pet : nil
         guard now != caring else { return }
         settle()
-        caring = now; reminded = []
+        caring = now; reminded = [:]
         save()
     }
 
@@ -111,10 +124,10 @@ final class PetMind {
         c.pass(min(gap, 300), day: Self.today, isNight: Self.isNight, isDozing: isSeen && act == .sleep)
         records[caring.rawValue] = c
         save()
-        reminded = reminded.filter { c[keyPath: $0.value] < Self.low + 0.15 }
+        reminded = reminded.filter { c[keyPath: $0.key.value] < Self.low + 0.15 }
         guard Settings.shared.petReminders, !Self.isNight else { return }
-        if let n = PetNeed.allCases.filter({ !reminded.contains($0) && c[keyPath: $0.value] < Self.low && refusal(of: $0) == nil }).min(by: { c[keyPath: $0.value] < c[keyPath: $1.value] }),
-           remind?(caring, n, c[keyPath: n.value]) == true { reminded.insert(n) }
+        if let n = PetNeed.allCases.filter({ up - (reminded[$0] ?? -.infinity) >= 3600 && c[keyPath: $0.value] < Self.low && refusal(of: $0) == nil }).min(by: { c[keyPath: $0.value] < c[keyPath: $1.value] }),
+           remind?(caring, n, c[keyPath: n.value]) == true { reminded[n] = up }
     }
 
     private func save() {
@@ -131,18 +144,20 @@ final class PetMind {
         let shows: [(PetAct, Double)] = switch feeling {
         case .happy: [(.cheer, isLively ? 2 : 1)]
         case .content: []
-        case .hungry: [(.beg, isLively ? 4 : 6)]
-        case .bored: [(.mope, isLively ? 3 : 6)]
+        case .hungry: [(.beg, isLively ? 4 : 8)]
+        case .bored: [(.mope, isLively ? 3 : 8)]
         case .sleepy: [(.doze, isLively ? 4 : 5)]
         case .sad: [(.mope, isLively ? 8 : 12)]
         }
+        // By day, one that needs something does not sleep through it. Only a tired one nods off.
+        let sleeps: Double = night ? 10 : feeling.isNeedy && feeling != .sleepy ? 0 : isTired ? (feeling == .sleepy ? 4 : 12) : 1.5
         // It does not feed itself or bring its own ball while you look after it.
         let own: Double = c == nil ? 1 : 0
         let odds: [(PetAct, Double)] = shows + (isLively
             ? isLow ? [(.idle, 6), (.groom, 1), (.walk, 1), (.yawn, 1), (.sleep, isTired ? 4 : 1), (.follow, pointerIsNear ? 4 : 0)]
                 : [(.walk, 2), (.run, 3), (.play, 3 * own), (.pounce, 3), (.spin, 1.2), (.follow, pointerIsNear ? 2 + 6 * (c?.bond ?? 0.5) : 0), (.groom, 1), (.idle, 1.5), (.sleep, isTired ? 4 : 0)]
             // Calm beside your work. At night, or when tired, mostly naps.
-            : [(.idle, 11), (.walk, isLow ? 1 : 4), (.groom, 2), (.stretch, 0.6), (.sleep, night ? 10 : isTired ? 12 : 1.5), (.eat, 0.4 * own), (.play, night ? 0 : 1.2 * own)])
+            : [(.idle, 11), (.walk, isLow ? 1 : 4), (.groom, 2), (.stretch, 0.6), (.sleep, sleeps), (.eat, 0.4 * own), (.play, night ? 0 : 1.2 * own)])
         let free = odds.filter { $0.0 != last || $0.0 == .idle }
         var n = Double.random(in: 0..<free.reduce(0) { $0 + $1.1 })
         for (a, w) in free { if n < w { return a }; n -= w }
