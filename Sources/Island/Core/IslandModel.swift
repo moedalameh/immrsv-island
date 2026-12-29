@@ -67,7 +67,7 @@ struct IslandAlert: Equatable, Identifiable {
     /// The sides of a `.below` alert, wide enough for its status.
     var belowWing: CGFloat {
         let status = ((badge ?? "") as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .semibold)]).width
-        return max(IslandModel.wing, status + 28)
+        return max(IslandModel.wing, status + 2 * IslandModel.margin)
     }
 
     /// Both sides use the same width so the island stays centred on the notch.
@@ -86,7 +86,8 @@ struct IslandAlert: Equatable, Identifiable {
 final class IslandModel {
     enum Phase { case closed, hover, open }
 
-    nonisolated static let wing: CGFloat = 74
+    /// The least width of each side of the closed island, and what always stays free at the edges of a side.
+    nonisolated static let wing: CGFloat = 74, margin: CGFloat = 14
     static let openWidth: CGFloat = 620
 
     var phase: Phase = .closed
@@ -222,7 +223,7 @@ final class IslandModel {
         if phase == .open {
             return CGSize(width: Self.openWidth, height: notch.height + contentHeight(tab))
         }
-        var s = CGSize(width: notch.width + (showsWings ? 2 * Self.wing : 0), height: notch.height)
+        var s = CGSize(width: notch.width + (showsWings ? 2 * side : 0), height: notch.height)
         if let alert {
             switch alert.style {
             case .side: s.width = notch.width + 2 * alert.wing
@@ -234,6 +235,34 @@ final class IslandModel {
         if showsScene { s = CGSize(width: notch.width + 2 * HolidaySceneView.wing, height: notch.height + HolidaySceneView.drop) }
         if phase == .hover { s.width += 12; s.height += 5 }
         return s
+    }
+
+    /// The width of each side now: wider than `wing` only while what is in one of them needs it.
+    private(set) var side = IslandModel.wing
+    @ObservationIgnored private var contents: (left: CGFloat, right: CGFloat) = (0, 0)
+    @ObservationIgnored private var widest: CGFloat = 0
+    @ObservationIgnored private var narrowing: Task<Void, Never>?
+
+    func fit(left: CGFloat) { contents.left = left; fit() }
+    func fit(right: CGFloat) { contents.right = right; fit() }
+
+    /// Wider right away, narrower only once it has been enough for a while: speeds change every second.
+    private func fit() {
+        let needed = max(Self.wing, (max(contents.left, contents.right) + 2 * Self.margin).rounded(.up))
+        guard needed < side else {
+            narrowing?.cancel(); narrowing = nil
+            if needed > side { side = needed }
+            return
+        }
+        guard narrowing == nil else { widest = max(widest, needed); return }
+        widest = needed
+        narrowing = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard let self, !Task.isCancelled else { return }
+            self.narrowing = nil
+            self.side = self.widest
+            self.fit()
+        }
     }
 
     struct LayoutKey: Equatable { var phase: Phase; var tab: IslandTab; var alert: String?; var size: CGSize; var showsIntro: Bool }

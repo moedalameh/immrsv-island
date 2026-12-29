@@ -21,7 +21,7 @@ struct PetCommand: Equatable { let id = UUID(); let act: PetAct }
 
 /// Where a pet lives: the strip around the notch, or its room on the Home page.
 struct PetScene: NSViewRepresentable {
-    enum Place: Equatable { case notch(width: CGFloat, bothSides: Bool), room }
+    enum Place: Equatable { case notch(width: CGFloat, side: CGFloat, bothSides: Bool), room }
     let kind: PetKind
     let place: Place
     var mood = PetMood.free
@@ -65,13 +65,13 @@ final class PetView: NSView {
 
     /// The places where the pet can be seen. Between them it walks behind the camera.
     private var spans: [ClosedRange<CGFloat>] {
-        guard case .notch(let w, let both) = scene?.place else {
+        guard case .notch(let w, let side, let both) = scene?.place else {
             // Room for its head when it stands facing the edge.
             let m = 46 * scale
             return [m...max(m + 1, bounds.width - m)]
         }
-        let mid = bounds.midX, right = mid + w / 2 + 23...mid + w / 2 + 51
-        return both ? [mid - w / 2 - 51...mid - w / 2 - 23, right] : [right]
+        let mid = bounds.midX, right = mid + w / 2 + 23...mid + w / 2 + side - 23
+        return both ? [mid - w / 2 - side + 23...mid - w / 2 - 23, right] : [right]
     }
 
     /// Beside the notch it rests in the middle of its side.
@@ -344,7 +344,7 @@ final class PetView: NSView {
         }
         // Away from the notch, and never past the edge of what can be seen.
         var side: CGFloat = isRoom ? (x > bounds.midX ? -1 : 1) : (x < bounds.midX ? -1 : 1)
-        if !isRoom, case .notch(let w, _)? = scene?.place, abs(x - bounds.midX) - w / 2 > IslandModel.wing - 29 { side *= -1 }
+        if !isRoom, case .notch(let w, let room, _)? = scene?.place, abs(x - bounds.midX) - w / 2 > room - 29 { side *= -1 }
         let r: CGFloat = isRoom ? 12 : 6.5, reach: CGFloat = isRoom ? 37 * scale : 19
         let at = CGPoint(x: x + side * reach, y: isRoom ? floor - 45 * scale : 9)
         if let t = thinks, t.0 == f, t.1 == at.x { return }

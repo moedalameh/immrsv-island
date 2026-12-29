@@ -10,11 +10,17 @@ struct WingsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            leading.frame(width: IslandModel.wing)
+            HStack(spacing: 0) { leading }.fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.fit(left: $0) }
+                .frame(width: model.side)
             Color.clear.frame(width: model.notch.width)
-            trailing.frame(width: IslandModel.wing)
+            HStack(spacing: 0) { trailing }.fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.fit(right: $0) }
+                .frame(width: model.side)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The same spring as the island, so what is in a side stays in its middle.
+        .animation(.spring(duration: 0.36, bounce: 0.08), value: model.side)
     }
 
     @ViewBuilder private var leading: some View {
@@ -70,7 +76,7 @@ struct NotchPet: View {
     let model: IslandModel
     var body: some View {
         if let kind = model.settings.pet {
-            PetScene(kind: kind, place: .notch(width: model.notch.width, bothSides: model.petHasBothSides), mood: model.petMood, command: model.petCommand,
+            PetScene(kind: kind, place: .notch(width: model.notch.width, side: model.side, bothSides: model.petHasBothSides), mood: model.petMood, command: model.petCommand,
                      isActive: model.showsPet && model.phase != .open && model.alert == nil && !model.showsScene, isCalm: Resources.shared.level > .full, mind: .shared)
         }
     }
