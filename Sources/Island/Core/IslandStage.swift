@@ -9,7 +9,7 @@ import SwiftUI
 /// cannot drop a frame. Springs are additive: a change that interrupts another blends with it and keeps
 /// its velocity.
 @MainActor
-final class IslandStage: NSView {
+final class IslandStage: NSView, NSMenuItemValidation {
     private let model: IslandModel
     private unowned let controller: IslandController
 
@@ -88,7 +88,7 @@ final class IslandStage: NSView {
         clip.addSubview(pet); pet.frame = wings.frame
         let sw = model.notch.width + 2 * HolidaySceneView.wing
         clip.addSubview(scene); scene.frame = CGRect(x: -sw / 2, y: 0, width: sw, height: notch + HolidaySceneView.drop)
-        clip.addSubview(alert); alert.frame = CGRect(x: -w / 2, y: 0, width: w, height: notch + 30)
+        clip.addSubview(alert); alert.frame = CGRect(x: -w / 2, y: 0, width: w, height: notch + IslandAlert.belowHeight)
         let ow = IslandModel.openWidth
         clip.addSubview(header); header.frame = CGRect(x: -ow / 2, y: 0, width: ow, height: notch)
         for tab in IslandTab.allCases {
@@ -121,6 +121,7 @@ final class IslandStage: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
     @objc private func openSettings() { SettingsWindow.show() }
+    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(openSettings) || !model.isEditingHome }
 
     // MARK: State to layers
 

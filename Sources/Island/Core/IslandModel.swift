@@ -43,6 +43,8 @@ enum IslandTab: String, CaseIterable, Identifiable {
 
 struct IslandAlert: Equatable, Identifiable {
     enum Style { case side, below }
+    /// The height a `.below` alert adds under the notch.
+    static let belowHeight: CGFloat = 30
     let id = UUID()
     var icon: String
     var tint: Color = .white
@@ -50,9 +52,7 @@ struct IslandAlert: Equatable, Identifiable {
     var value: String = ""
     var image: NSImage?
     var style: Style = .side
-    /// 0...1 draws a level bar in place of `value`.
-    var level: Double?
-    /// Text beside the notch on a `.below` alert. Without it, the playing indicator shows there.
+    /// The status on a `.below` alert. Without it, it is a song, and the playing indicator shows.
     var badge: String?
     /// Where the island opens if you go to it while the alert shows.
     var tab: IslandTab?
@@ -64,13 +64,19 @@ struct IslandAlert: Equatable, Identifiable {
 
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
 
+    /// The sides of a `.below` alert, wide enough for its status.
+    var belowWing: CGFloat {
+        let status = ((badge ?? "") as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .semibold)]).width
+        return max(IslandModel.wing, status + 28)
+    }
+
     /// Both sides use the same width so the island stays centred on the notch.
     var wing: CGFloat {
         func width(_ s: String) -> CGFloat {
             (s as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
         }
         let left = width(title) + 58
-        let right = level != nil ? 92 : width(value) + 32
+        let right = width(value) + 32
         return min(max(left, right, 78), 176)
     }
 }
@@ -80,7 +86,7 @@ struct IslandAlert: Equatable, Identifiable {
 final class IslandModel {
     enum Phase { case closed, hover, open }
 
-    static let wing: CGFloat = 74
+    nonisolated static let wing: CGFloat = 74
     static let openWidth: CGFloat = 620
 
     var phase: Phase = .closed
@@ -221,8 +227,8 @@ final class IslandModel {
             switch alert.style {
             case .side: s.width = notch.width + 2 * alert.wing
             case .below:
-                s.width = notch.width + 2 * Self.wing
-                s.height += 30
+                s.width = notch.width + 2 * alert.belowWing
+                s.height += IslandAlert.belowHeight
             }
         }
         if showsScene { s = CGSize(width: notch.width + 2 * HolidaySceneView.wing, height: notch.height + HolidaySceneView.drop) }
@@ -261,7 +267,7 @@ final class IslandModel {
     }
 
     func stepTab(_ delta: Int) {
-        guard !showsIntro else { return }
+        guard !showsIntro, !isEditingHome else { return }
         let all = IslandTab.allCases
         let i = all.firstIndex(of: tab)! + delta
         if all.indices.contains(i) { tab = all[i] }

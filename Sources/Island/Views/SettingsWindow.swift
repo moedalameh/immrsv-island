@@ -8,6 +8,7 @@ enum SettingsWindow {
     private static var window: NSWindow?
 
     static func show() {
+        guard model?.isEditingHome != true else { return }
         if window == nil, let model {
             let host = NSHostingController(rootView: SettingsView(model: model))
             // The window decides the size; otherwise the hidden title bar gets added on top of it.
@@ -195,7 +196,6 @@ struct SettingsView: View {
             Section("Show an alert for") {
                 Toggle("Copied text and images", isOn: $s.copyAlerts)
                 Toggle("Song changes", isOn: $s.trackAlerts)
-                Toggle(isOn: $s.volumeAlerts) { Text("Volume and mute"); Text("macOS shows its own volume indicator as well.") }
             }
         case .network:
             Section("Network") {

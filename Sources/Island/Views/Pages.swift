@@ -284,7 +284,7 @@ struct SpeedTestCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Button { speed.test() } label: {
                 Group {
-                    if speed.isRunning { ProgressView().controlSize(.small) } else { Text("Test").font(.system(size: 11, weight: .semibold)) }
+                    if speed.isRunning { Spinner(color: .white).frame(width: 13, height: 13) } else { Text("Test").font(.system(size: 11, weight: .semibold)) }
                 }
                 .frame(width: 46, height: 30)
             }

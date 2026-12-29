@@ -29,7 +29,7 @@ Island is a Dynamic Island for the MacBook notch, made by IMMRSV. Most people wh
    - It is running. Rest the pointer on the notch to open it, and right-click it for Settings.
    - Any warnings from step 1.
    - It measures the internet speed with Cloudflare now and then, which uses data (up to about 7 MB each time). It can be turned off.
-   - Offer to start it at every login: `./setup.sh --open-at-login`. Do not turn that on unasked.
+   - It opens at every login. That can be turned off in Settings, under General.
 
 The app does not need this folder afterwards. Run the same commands again to update.
 

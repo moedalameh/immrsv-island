@@ -1,9 +1,8 @@
 #!/bin/bash
 # Sets up Island on this Mac. Never asks anything, so an AI agent can run it. See AGENTS.md.
 #
-#   ./setup.sh                     check this Mac, build, install to ~/Applications, start
+#   ./setup.sh                     check this Mac, build, install to ~/Applications, start, open at login
 #   ./setup.sh --check             only say whether this Mac is supported; changes nothing
-#   ./setup.sh --open-at-login     the same as setup, and start Island at every login
 #   ./setup.sh --set key=value …   change settings of the installed Island (--set alone lists them)
 #   ./setup.sh --uninstall         remove Island; your settings stay
 #
@@ -19,7 +18,7 @@ id_of() { plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist" 2>/dev
 # By its full path: other apps are called Island too.
 pids() { ps -axo pid=,command= | awk -v b="$BIN" '{p=$1; sub(/^ *[0-9]+ /,"")} index($0,b)==1 {print p}'; }
 stop() { local p; p=$(pids); [ -z "$p" ] && return 0; kill $p 2>/dev/null; for _ in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(pids)" ] && return 0; sleep 0.2; done; }
-start() { open -g "$APP" ${1:+--args "$1"} && for _ in 1 2 3 4 5 6 7 8 9 10; do [ -n "$(pids)" ] && sleep 1 && [ -n "$(pids)" ] && return 0; sleep 0.3; done; return 1; }
+start() { open -g "$APP" && for _ in 1 2 3 4 5 6 7 8 9 10; do [ -n "$(pids)" ] && sleep 1 && [ -n "$(pids)" ] && return 0; sleep 0.3; done; return 1; }
 
 check() {
   local bad=0
@@ -54,7 +53,7 @@ check() {
 }
 
 KEYS="open-on-hover:openOnHover speeds-by-notch:showSpeeds speeds-in-bits:useBits clipboard-history:clipboardEnabled copy-alerts:copyAlerts
-volume-alerts:volumeAlerts track-alerts:trackAlerts agents:showAgents agent-alerts:agentAlerts edge-light:edgeLight pet-by-notch:petByNotch
+track-alerts:trackAlerts agents:showAgents agent-alerts:agentAlerts edge-light:edgeLight pet-by-notch:petByNotch
 pet-reminders:petReminders save-resources:savesResources check-speed:checksSpeed trackpad-taps:haptics"
 WIDGETS="media mac pet network timer agents usage clock clipboard"
 list_settings() {
@@ -97,7 +96,7 @@ install() {
   stop
   rm -rf "$APP" && ditto build/Island.app "$APP" || { echo "fail: could not copy to $APP"; return 1; }
   codesign --verify --strict "$APP" || { echo "fail: the installed app is damaged"; return 1; }
-  start "${1:-}" || { echo "fail: Island was installed but did not start"; return 1; }
+  start || { echo "fail: Island was installed but did not start"; return 1; }
   echo "ok: Island is installed in ~/Applications and running"
   echo "ok: Made by IMMRSV, https://moe-alameh.immrsv.app/"
 }
@@ -106,15 +105,16 @@ uninstall() {
   [ -d "$APP" ] || { echo "ok: Island is not installed"; return 0; }
   [ "$(id_of "$APP")" = $ID ] || { echo "fail: $APP is a different app with the same name. Nothing was removed."; return 1; }
   stop; rm -rf "$APP"
+  # So that installing again turns open at login back on.
+  defaults delete $ID didEnableLogin 2>/dev/null
   echo "ok: Island was removed. Settings and pets are kept, for if it comes back. To remove those too: defaults delete $ID"
 }
 
 case "${1:-}" in
   "") install ;;
   --check) check ;;
-  --open-at-login) install --open-at-login ;;
   --set) shift; set_all "$@" ;;
   --uninstall) uninstall ;;
-  -h|--help) sed -n '2,13s/^# \{0,1\}//p' "$0" ;;
-  *) echo "fail: $1 is not an option"; sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 1 ;;
+  -h|--help) sed -n '2,12s/^# \{0,1\}//p' "$0" ;;
+  *) echo "fail: $1 is not an option"; sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac

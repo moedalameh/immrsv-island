@@ -13,7 +13,6 @@ final class Settings {
     var useBits: Bool { didSet { store.set(useBits, forKey: "useBits") } }
     var clipboardEnabled: Bool { didSet { store.set(clipboardEnabled, forKey: "clipboardEnabled") } }
     var copyAlerts: Bool { didSet { store.set(copyAlerts, forKey: "copyAlerts") } }
-    var volumeAlerts: Bool { didSet { store.set(volumeAlerts, forKey: "volumeAlerts") } }
     var trackAlerts: Bool { didSet { store.set(trackAlerts, forKey: "trackAlerts") } }
     var showAgents: Bool { didSet { store.set(showAgents, forKey: "showAgents") } }
     var agentAlerts: Bool { didSet { store.set(agentAlerts, forKey: "agentAlerts") } }
@@ -37,7 +36,7 @@ final class Settings {
     private init() {
         store.register(defaults: [
             "openOnHover": true, "showSpeeds": true, "useBits": false, "clipboardEnabled": true,
-            "copyAlerts": true, "volumeAlerts": false, "trackAlerts": true, "haptics": true, "showAgents": true, "agentAlerts": true,
+            "copyAlerts": true, "trackAlerts": true, "haptics": true, "showAgents": true, "agentAlerts": true,
             "edgeLight": true, "pet": "", "petByNotch": true, "petReminders": true, "savesResources": true, "checksSpeed": true, "holidays": Holiday.allCases.map(\.rawValue),
             "homeWidgets": HomeWidget.standard.map(\.rawValue),
         ])
@@ -46,7 +45,6 @@ final class Settings {
         useBits = store.bool(forKey: "useBits")
         clipboardEnabled = store.bool(forKey: "clipboardEnabled")
         copyAlerts = store.bool(forKey: "copyAlerts")
-        volumeAlerts = store.bool(forKey: "volumeAlerts")
         trackAlerts = store.bool(forKey: "trackAlerts")
         haptics = store.bool(forKey: "haptics")
         savesResources = store.bool(forKey: "savesResources")
@@ -66,6 +64,13 @@ final class Settings {
 
     private(set) var launchAtLogin: Bool
     private(set) var launchError: String?
+
+    /// On from the first launch of an installed Island. After that the switch is yours.
+    func enableLaunchAtLoginOnce() {
+        guard Bundle.main.bundlePath.hasSuffix("/Applications/Island.app"), !store.bool(forKey: "didEnableLogin") else { return }
+        setLaunchAtLogin(true)
+        if launchError == nil { store.set(true, forKey: "didEnableLogin") }
+    }
 
     func setLaunchAtLogin(_ on: Bool) {
         launchError = nil

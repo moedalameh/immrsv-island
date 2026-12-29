@@ -26,7 +26,7 @@ struct WingsView: View {
         } else if model.timer.isActive {
             TimerCompact(timer: model.timer)
         } else if model.showsAgents {
-            AgentsCompact(agents: model.agents)
+            AgentsCompact(agents: model.agents, showsState: model.showsPet)
         } else if model.settings.showSpeeds {
             if model.showsPet { bothSpeeds } else { speed(\.down, "arrow.down", .down) }
         }
@@ -124,35 +124,29 @@ struct AlertView: View {
                 }
                 .padding(.horizontal, 10).frame(width: alert.wing)
                 Color.clear.frame(width: model.notch.width)
-                Group {
-                    if let level = alert.level {
-                        Capsule().fill(.white.opacity(0.2)).frame(width: 64, height: 5)
-                            .overlay(alignment: .leading) { Capsule().fill(alert.tint).frame(width: max(5, 64 * level), height: 5) }
-                    } else {
-                        Text(alert.value).foregroundStyle(alert.tint).lineLimit(1).monospacedDigit()
-                    }
-                }
+                Text(alert.value).foregroundStyle(alert.tint).lineLimit(1).monospacedDigit()
                 .padding(.horizontal, 10).frame(width: alert.wing)
             }
             .font(.system(size: 12, weight: .semibold)).frame(height: model.notch.height)
         case .below:
+            // What it is on the left, how it went on the right, and what it says under the notch.
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    glyph.frame(width: IslandModel.wing)
+                    glyph.frame(width: alert.belowWing)
                     Color.clear.frame(width: model.notch.width)
                     Group {
-                        if let badge = alert.badge { Text(badge).font(.system(size: 11, weight: .semibold)).foregroundStyle(alert.tint) }
+                        if let badge = alert.badge { Text(badge).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(alert.tint).lineLimit(1) }
                         else { Equalizer(isPlaying: true, color: model.media.accent).frame(width: 16, height: 13) }
                     }
-                    .frame(width: IslandModel.wing)
+                    .frame(width: alert.belowWing)
                 }
                 .frame(height: model.notch.height)
                 HStack(spacing: 5) {
                     Text(alert.title).fontWeight(.semibold).layoutPriority(1)
                     Text(alert.value).foregroundStyle(.white.opacity(0.6))
                 }
-                .font(.system(size: 12)).lineLimit(1).padding(.horizontal, 18).frame(height: 24)
-                .frame(width: model.notch.width + 2 * IslandModel.wing)
+                .font(.system(size: 12)).lineLimit(1).padding(.horizontal, 18).frame(height: IslandAlert.belowHeight - 6)
+                .frame(width: model.notch.width + 2 * alert.belowWing)
             }
         }
     }
@@ -214,6 +208,7 @@ struct HeaderView: View {
                     .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
                 }
             }
+            .disabled(model.isEditingHome).opacity(model.isEditingHome ? 0.3 : 1)
             .animation(.spring(response: 0.32, dampingFraction: 0.82), value: model.tab)
             .padding(.leading, 14)
             Spacer(minLength: model.notch.width)
@@ -223,6 +218,7 @@ struct HeaderView: View {
                     .padding(.trailing, 4).transition(.opacity)
             }
             IconButton(icon: "gearshape.fill", label: "Settings", box: 24, tint: .white.opacity(0.6)) { controller.close(); SettingsWindow.show() }
+                .disabled(model.isEditingHome).opacity(model.isEditingHome ? 0.3 : 1)
                 .padding(.trailing, 14)
         }
     }
