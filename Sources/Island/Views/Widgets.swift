@@ -33,10 +33,10 @@ struct WidgetView: View {
             }
         case .network: NetworkTile(model: model, isLarge: isLarge, isShowing: isLive)
         case .timer: if isLarge { LargeTimer(timer: model.timer, isShowing: isLive) } else { SmallTimer(timer: model.timer, isShowing: isLive) }
-        case .agents: AgentsTile(model: model, isLarge: isLarge)
-        case .usage: if isLarge { LargeUsage(model: model) } else { SmallUsage(model: model) }
+        case .agents: if model.settings.watchesAgents { AgentsTile(model: model, isLarge: isLarge) } else { off("Agents are off", "sparkles") }
+        case .usage: if !model.settings.watchesAgents { off("AI usage is off", "chart.bar.fill") } else if isLarge { LargeUsage(model: model) } else { SmallUsage(model: model) }
         case .clock: if isLarge { LargeClock(isShowing: isLive) } else { SmallClock(isShowing: isLive) }
-        case .clipboard: if isLarge { LargeClip(model: model) } else { SmallClip(model: model) }
+        case .clipboard: if !model.settings.clipboardEnabled { off("Clipboard is off", "doc.on.clipboard.fill") } else if isLarge { LargeClip(model: model) } else { SmallClip(model: model) }
         }
     }
 
@@ -46,8 +46,20 @@ struct WidgetView: View {
         } else if isPreview {
             if isLarge { LargePlayingSample().frame(maxWidth: .infinity, maxHeight: .infinity).card(color: .widget) } else { SmallPlaying(media: nil) }
         } else if !model.settings.home.contains(.mac) { mac }
+        else if !model.settings.showsMusic { off("Music is off", "music.note") }
         else if isLarge { EmptyState(icon: "music.note", title: "Nothing playing", detail: "Play something in Music or Spotify.").card(color: .widget) }
         else { Tile { Label("Nothing playing", systemImage: "music.note").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.6)) } }
+    }
+    /// A widget for something you have not turned on. A click shows where to.
+    private func off(_ title: String, _ icon: String) -> some View {
+        Button { model.leave?(); SettingsWindow.showPrivacy() } label: {
+            Tile {
+                if isLarge { EmptyState(icon: icon, title: title, detail: "Click to turn it on in Settings.") }
+                else { Label(title, systemImage: icon).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.6)) }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).disabled(isPreview).accessibilityHint("Opens Settings")
     }
     @ViewBuilder private var mac: some View {
         if isLarge { MacCard(system: model.system, power: model.power).frame(maxWidth: .infinity, maxHeight: .infinity).card(color: .widget) }

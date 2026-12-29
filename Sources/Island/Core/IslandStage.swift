@@ -277,7 +277,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
 
     // Files can be dropped anywhere on the island.
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard !(sender.draggingSource is NSView) else { return [] }
+        guard !(sender.draggingSource is NSView), model.settings.shelfOnDrag || model.isShowing(.shelf) else { return [] }
         if model.phase != .open || model.tab != .shelf { controller.open(.shelf) }
         model.endIntro()
         model.isDropTarget = true

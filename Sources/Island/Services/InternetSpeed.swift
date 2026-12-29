@@ -48,6 +48,12 @@ final class InternetSpeed {
         if on { watchers.insert(id); Task { await checkIfDue() } } else { watchers.remove(id) }
     }
 
+    /// Turned off: nothing it measured stays.
+    func forget() {
+        guard !isRunning else { return }
+        recent = []; attempt = .distantPast; down = nil; up = nil; ping = nil; checkedAt = nil; hasFailed = false
+    }
+
     private func checkIfDue() async {
         guard network.isReady, !isRunning, !isChecking else { return }
         // Another network has another speed, and none has no speed.
@@ -68,7 +74,7 @@ final class InternetSpeed {
         isChecking = true; network.isChecking = true
         let r = await Self.quick()
         isChecking = false; network.isChecking = false
-        guard !isRunning else { return }
+        guard !isRunning, Settings.shared.checksSpeed else { return }
         guard let r else { hasFailed = true; return }
         ping = r.ping
         // The middle of the last three, so that one odd check does not show.

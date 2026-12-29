@@ -2,7 +2,7 @@
 
 # Island
 
-A Dynamic Island for your MacBook's notch. Made by [IMMRSV](https://moe-alameh.immrsv.app/).
+An app that puts your MacBook's notch to use. Made by [IMMRSV](https://moe-alameh.immrsv.app/).
 
 ![Island, open on its Home page](docs/island.png)
 
@@ -12,7 +12,7 @@ Tell your AI agent (Claude Code, Codex, Cursor or any other that can run command
 
 > Set up Island on my Mac from https://github.com/moedalameh/immrsv-island. Follow its AGENTS.md.
 
-That is all. It checks your Mac, builds the app, installs it and starts it.
+That is all. It checks your Mac, builds the app, installs it and starts it. Then a small window asks what Island may do.
 
 Or do it yourself:
 
@@ -54,12 +54,19 @@ On an M3 it uses 3 to 6% of one processor core and about 60 MB of memory, plus s
 
 ## What it reads and sends
 
-Nothing about you leaves your Mac. There is no account and no tracking.
+There is no account and no tracking, and Island sends nothing about you to IMMRSV or anyone else. It goes online only for album covers and speed tests. Spotify and Cloudflare then see your IP address, as any website does.
 
-- **Internet speed** is measured with Cloudflare's speed test, up to about 7 MB each time: every minute while the speed is on screen, every 10 minutes otherwise. Not on a hotspot. Turn it off with `./setup.sh --set check-speed=off`.
-- **Album covers** come from Spotify's servers when Spotify plays. macOS asks before Island may talk to Spotify or Music.
-- **Clipboard** history is kept in memory only and is gone when Island quits. What password managers mark as secret is skipped.
-- **Agents** are read from files the Claude and Codex apps already keep on your Mac.
+**These are off until you turn them on.** Island asks once, the first time it runs, and they are all under Settings, Privacy. Turning one off stops it right away and clears what it had.
+
+- **Claude and Codex:** reads the session files and logs both apps already keep on your Mac, with chat titles and last messages.
+- **Clipboard history:** the last 40 things you copy, in memory only, gone when Island quits. What password managers mark as secret is skipped.
+- **Music:** what Spotify or Music plays. macOS asks you too. Album covers come from Spotify's servers.
+- **Internet speed checks:** Cloudflare's speed test, up to about 7 MB each time, every minute while the speed is on screen and every 10 minutes otherwise. Not on a hotspot. The Test button on the Network page works without this.
+- **Open at login.**
+
+Everything else stays on your Mac and has a switch in Settings too: the pet, the alerts, the shortcuts, the shelf and the list of dev servers.
+
+The build is signed for your Mac only and touches no certificate or keychain. If you have an Apple Development certificate, `./setup.sh --certificate` signs with it. macOS then keeps the permission for Spotify and Music when you update, in place of asking again.
 
 ## Remove it
 
@@ -73,12 +80,14 @@ Have an enhancement or a bug fix? Fork this repository, make your change on a br
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says what to check first and what you agree to: you keep your copyright, and IMMRSV may use your contribution in Island under this license and others.
 
+Everyone follows the [code of conduct](CODE_OF_CONDUCT.md). Found a security problem? [Report it privately](SECURITY.md).
+
 ## License
 
 © 2026 IMMRSV. Contributions are © their authors.
 
 [CPAL-1.0](LICENSE), an open source license with one special condition: **every copy and every changed version keeps the IMMRSV logo and "Made by IMMRSV" where people see them.** [BRAND.md](BRAND.md) says it in plain words.
 
-The Claude and Codex marks come from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT, see [NOTICE.txt](Resources/agents/NOTICE.txt)) and are trademarks of Anthropic and OpenAI.
+MacBook and macOS are trademarks of Apple, Claude of Anthropic and Codex of OpenAI. Other names belong to their owners.
 
 Not affiliated with Apple, Anthropic, OpenAI, Spotify, Cloudflare, or other products called Island.

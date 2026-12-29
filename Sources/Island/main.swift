@@ -15,24 +15,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller = IslandController(model: model)
         SettingsWindow.model = model
         connectAlerts()
-        Settings.shared.enableLaunchAtLoginOnce()
+        Settings.shared.applyRequestedLogin()
+        if !Settings.shared.hasChosen { Welcome.show() }
         if ProcessInfo.processInfo.environment["ISLAND_FRAMELOG"] != nil { FrameLog.start() }
         application(NSApp, open: early)
         early = []
     }
 
-    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { SettingsWindow.show(); return false }
+    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if Settings.shared.hasChosen { SettingsWindow.show() } else { Welcome.show() }
+        return false
+    }
 
     private func connectAlerts() {
         let m = model!, s = Settings.shared
         m.power.onPlug = { on in
+            guard s.powerAlerts else { return }
             m.post(.init(icon: on ? "bolt.fill" : "battery.75percent", tint: on ? .green : .white, title: on ? "Charging" : "On battery", value: "\(m.power.level)%", key: "power", glows: on))
         }
-        m.power.onLow = { m.post(.init(icon: "battery.25percent", tint: .red, title: "Low battery", value: "\($0)%", duration: 4, key: "power", glows: true)) }
+        m.power.onLow = { guard s.powerAlerts else { return }; m.post(.init(icon: "battery.25percent", tint: .red, title: "Low battery", value: "\($0)%", duration: 4, key: "power", glows: true)) }
         m.network.onReachability = { on in
+            guard s.networkAlerts else { return }
             m.post(.init(icon: on ? "wifi" : "wifi.slash", tint: on ? .green : .red, title: on ? "Back online" : "No internet", value: on ? m.network.interfaceName : "Offline", duration: on ? 2.2 : 3.5, key: "net", glows: true))
         }
-        m.audio.onDevice = { name, icon in m.post(.init(icon: icon, tint: .down, title: name, value: "Connected", duration: 2.8, key: "audio")) }
+        m.audio.onDevice = { name, icon in guard s.audioAlerts else { return }; m.post(.init(icon: icon, tint: .down, title: name, value: "Connected", duration: 2.8, key: "audio")) }
         m.clipboard.onCopy = { item in
             guard s.copyAlerts else { return }
             m.post(.init(icon: "doc.on.clipboard.fill", tint: .white, title: "Copied", value: item.sourceName ?? "", duration: 1.5, key: "copy"))

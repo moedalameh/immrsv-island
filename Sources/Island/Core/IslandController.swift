@@ -216,12 +216,25 @@ final class IslandController {
             MainActor.assumeIsolated { self?.model.isFullscreen = app.currentSystemPresentationOptions.contains(.fullScreen) }
         })
 
-        HotKeys.register(keyCode: UInt32(kVK_ANSI_N), modifiers: UInt32(controlKey | optionKey)) { [weak self] in self?.toggle(nil) }
-        HotKeys.register(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(controlKey | optionKey)) { [weak self] in self?.toggle(.clipboard) }
+        updateShortcuts()
+    }
+
+    private var shortcuts: [UInt32] = []
+    private func updateShortcuts() {
+        let on = withObservationTracking { model.settings.usesShortcuts } onChange: { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateShortcuts() } }
+        }
+        guard on == shortcuts.isEmpty else { return }
+        shortcuts.forEach(HotKeys.unregister)
+        shortcuts = on ? [
+            HotKeys.register(keyCode: UInt32(kVK_ANSI_N), modifiers: UInt32(controlKey | optionKey)) { [weak self] in self?.toggle(nil) },
+            HotKeys.register(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(controlKey | optionKey)) { [weak self] in self?.toggle(.clipboard) },
+        ] : []
     }
 
     /// A file dragged near the notch opens the shelf to receive it.
     private func dragMoved() {
+        guard model.settings.shelfOnDrag else { return }
         let pb = NSPasteboard(name: .drag)
         guard pb.changeCount != dragCount, pb.types?.contains(.fileURL) == true else { return }
         let zone = hitRect.insetBy(dx: -30, dy: -24)
@@ -258,7 +271,7 @@ final class IslandController {
 
     /// ⌃⌥1 to ⌃⌥9 copy an item, only while the clipboard was opened with its shortcut.
     func updateNumberKeys() {
-        let want = model.phase == .open && model.isPinned && model.tab == .clipboard
+        let want = model.settings.usesShortcuts && model.phase == .open && model.isPinned && model.tab == .clipboard
         guard want != !numberKeys.isEmpty else { return }
         numberKeys.forEach(HotKeys.unregister)
         numberKeys = want ? [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9].enumerated().map { i, key in

@@ -7,6 +7,11 @@ enum SettingsWindow {
     static var model: IslandModel?
     private static var window: NSWindow?
 
+    static func showPrivacy() {
+        UserDefaults.standard.set(Pane.privacy.rawValue, forKey: "settingsPane")
+        show()
+    }
+
     static func show() {
         guard model?.isEditingHome != true else { return }
         if window == nil, let model {
@@ -46,11 +51,12 @@ enum SettingsWindow {
 }
 
 private enum Pane: String, CaseIterable, Identifiable {
-    case general, home, agents, pet, holidays, alerts, network, shortcuts
+    case general, privacy, home, agents, pet, holidays, alerts, network, shortcuts
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: "General"
+        case .privacy: "Privacy"
         case .home: "Home widgets"
         case .agents: "Agents"
         case .pet: "Pet"
@@ -63,6 +69,7 @@ private enum Pane: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .general: "gearshape.fill"
+        case .privacy: "hand.raised.fill"
         case .home: "square.grid.2x2.fill"
         case .agents: "sparkles"
         case .pet: "pawprint.fill"
@@ -75,6 +82,7 @@ private enum Pane: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .general: .gray
+        case .privacy: .green
         case .home: .blue
         case .agents: .orange
         case .pet: .brown
@@ -138,10 +146,10 @@ struct SettingsView: View {
         switch pane {
         case .general:
             Section {
-                Toggle("Open at login", isOn: Binding(get: { s.launchAtLogin }, set: { s.setLaunchAtLogin($0) }))
-                if let e = s.launchError { Text(e).font(.caption).foregroundStyle(.red) }
+                PermissionToggle(permission: .login)
                 Toggle(isOn: $s.openOnHover) { Text("Open when the pointer rests on the notch"); Text("When off, click the notch to open it.") }
                 Toggle(isOn: $s.haptics) { Text("Trackpad taps"); Text("A light tap when the island opens.") }
+                Toggle(isOn: $s.shelfOnDrag) { Text("Open the shelf for files"); Text("When you drag one to the notch.") }
             }
             Section {
                 Toggle(isOn: $s.savesResources) {
@@ -156,13 +164,22 @@ struct SettingsView: View {
             } footer: {
                 Text("Your pet lies down, moving lights and holiday scenes stop, and agents and internet speed are checked less often. Alerts, timers and everything you open keep working.")
             }
+        case .privacy:
+            Section {
+                ForEach(Permission.allCases) { PermissionToggle(permission: $0) }
+            } footer: { Text("Off until you turn them on. Turning one off stops it right away and clears what it had.") }
+            Section {
+                Toggle(isOn: $s.listsServers) { Text("List dev servers"); Text("Looks for servers running on this Mac, only while their page is open.") }
+            }
         case .home: EmptyView()
         case .agents:
+            Section { PermissionToggle(permission: .agents) }
             Section {
-                Toggle(isOn: $s.showAgents) { Text("Show working agents beside the notch"); Text("Claude and Codex sessions on this Mac.") }
+                Toggle("Show working agents beside the notch", isOn: $s.showAgents)
                 Toggle("Alert when one finishes or needs you", isOn: $s.agentAlerts)
             }
-            Section("Usage") {
+            .disabled(!s.watchesAgents)
+            if s.watchesAgents { Section("Usage") {
                 if !model.agents.hasUsage { ProgressView().controlSize(.small) }
                 else if model.agents.usage.isEmpty { Text("Nothing recorded yet.").foregroundStyle(.secondary) }
                 ForEach(model.agents.usage, id: \.kind) { u in
@@ -170,7 +187,7 @@ struct SettingsView: View {
                         Text(u.windows.map { "\($0.name) \($0.used.map { "\(Int(($0 * 100).rounded()))%" } ?? "–")" }.joined(separator: "   "))
                     } label: { Text(u.kind.rawValue); Text("Recorded \(u.asOf.formatted(.relative(presentation: .named)))") }
                 }
-            }
+            } }
         case .pet: petPane
         case .holidays:
             Section {
@@ -194,19 +211,23 @@ struct SettingsView: View {
                 Toggle(isOn: $s.edgeLight) { Text("Light around the notch"); Text("Glows while an agent waits for you, and runs along the edge when something happens.") }
             }
             Section("Show an alert for") {
-                Toggle("Copied text and images", isOn: $s.copyAlerts)
-                Toggle("Song changes", isOn: $s.trackAlerts)
+                Toggle("Charging and low battery", isOn: $s.powerAlerts)
+                Toggle("Internet lost and back", isOn: $s.networkAlerts)
+                Toggle("Headphones and speakers", isOn: $s.audioAlerts)
+                Toggle("Copied text and images", isOn: $s.copyAlerts).disabled(!s.clipboardEnabled)
+                Toggle("Song changes", isOn: $s.trackAlerts).disabled(!s.showsMusic)
             }
         case .network:
             Section("Network") {
-                Toggle(isOn: $s.checksSpeed) { Text("Check the internet speed"); Text("Every minute while it is on screen, every 10 minutes otherwise. A short check with Cloudflare, about 3 to 7 MB each time. It waits while you are away, on a hotspot, or using the connection heavily.") }
+                PermissionToggle(permission: .speed)
                 Toggle(isOn: $s.showSpeeds) { Text("Show network use beside the notch"); Text("What this Mac is downloading and uploading right now.") }
                 Picker("Units", selection: $s.useBits) { Text("MB/s").tag(false); Text("Mbps").tag(true) }
             }
             Section("Clipboard") {
-                Toggle(isOn: $s.clipboardEnabled) { Text("Keep clipboard history"); Text("Kept in memory only. Copies from Bitwarden and Passwords are skipped.") }
+                PermissionToggle(permission: .clipboard)
             }
         case .shortcuts:
+            Section { Toggle("Use keyboard shortcuts", isOn: $s.usesShortcuts) }
             Section {
                 LabeledContent("Open or close Island", value: "⌃⌥N")
                 LabeledContent("Open the clipboard", value: "⌃⌥V")

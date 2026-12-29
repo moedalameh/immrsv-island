@@ -3,7 +3,7 @@
 import AppKit
 import SwiftUI
 
-/// Now playing for Spotify and Apple Music, through their public notifications and scripting interfaces.
+/// Now playing for Spotify and Apple Music, through their public notifications and scripting interfaces, only while you allow it.
 @MainActor @Observable
 final class MediaController {
     enum Player: String {
@@ -23,19 +23,24 @@ final class MediaController {
 
     @ObservationIgnored var onTrackChange: (() -> Void)?
     @ObservationIgnored private var artTask: Task<Void, Never>?
+    @ObservationIgnored private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
-    init() {
-        let dc = DistributedNotificationCenter.default()
-        dc.addObserver(forName: .init("com.spotify.client.PlaybackStateChanged"), object: nil, queue: .main) { [weak self] n in
+    func watch(_ on: Bool) {
+        guard on == observers.isEmpty else { return }
+        for (c, o) in observers { c.removeObserver(o) }
+        observers = []
+        guard on else { clear(); return }
+        let dc = DistributedNotificationCenter.default(), wc = NSWorkspace.shared.notificationCenter
+        observers.append((dc, dc.addObserver(forName: .init("com.spotify.client.PlaybackStateChanged"), object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated { self?.received(n.userInfo, from: .spotify) }
-        }
-        dc.addObserver(forName: .init("com.apple.Music.playerInfo"), object: nil, queue: .main) { [weak self] n in
+        }))
+        observers.append((dc, dc.addObserver(forName: .init("com.apple.Music.playerInfo"), object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated { self?.received(n.userInfo, from: .music) }
-        }
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+        }))
+        observers.append((wc, wc.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
             let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
             MainActor.assumeIsolated { if let p = self?.player, p.rawValue == id { self?.clear() } }
-        }
+        }))
         for p in [Player.spotify, .music] where !NSRunningApplication.runningApplications(withBundleIdentifier: p.rawValue).isEmpty {
             Task { await loadState(p) }
             break
@@ -96,7 +101,7 @@ final class MediaController {
         return (player state as text) & linefeed & (name of t) & linefeed & (artist of t) & linefeed & (album of t) & linefeed & (duration of t) & linefeed & (player position)
         """)
         let l = out.components(separatedBy: "\n")
-        guard l.count == 6, track == nil else { return }
+        guard l.count == 6, track == nil, !observers.isEmpty else { return }
         func num(_ s: String) -> Double { Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0 }
         let t = Track(title: l[1], artist: l[2], album: l[3], duration: p == .spotify ? num(l[4]) / 1000 : num(l[4]))
         player = p; track = t; isPlaying = l[0] == "playing"
@@ -119,7 +124,7 @@ final class MediaController {
                 // AppleScript prints binary as «data tdta89504E47…»
                 if let r = hex.range(of: "tdta") { image = NSImage(data: Self.bytes(hex[r.upperBound...])) }
             }
-            guard !Task.isCancelled, track == t else { return }
+            guard !Task.isCancelled, track == t, !observers.isEmpty else { return }
             slow.cancel(); isLoadingArtwork = false
             artwork = image?.thumbnail(180)
             accent = image?.accent.map { Color(nsColor: $0) } ?? .white

@@ -56,7 +56,7 @@ struct ClipboardPage: View {
                 if store.items.contains(where: { !$0.isPinned }) { TextButton(title: "Clear", hint: "Remove everything that is not pinned") { store.clear() } }
             }
             if !Settings.shared.clipboardEnabled {
-                EmptyState(icon: "pause.circle", title: "Clipboard history is off", detail: "Turn it on in Settings.")
+                TurnOnPage(permission: .clipboard)
             } else if store.items.isEmpty {
                 EmptyState(icon: "doc.on.clipboard", title: "Nothing copied yet", detail: "Copy text, links, images or files and they appear here.\nHistory stays in memory and clears when Island quits.")
             } else {
@@ -133,7 +133,7 @@ struct ShelfPage: View {
                     .fill(model.isDropTarget ? Color.down.opacity(0.16) : .white.opacity(0.05))
                     .strokeBorder(model.isDropTarget ? Color.down : .white.opacity(0.16), style: .init(lineWidth: 1.25, dash: shelf.items.isEmpty ? [5, 4] : []))
                 if shelf.items.isEmpty {
-                    EmptyState(icon: "tray.and.arrow.down", title: "Drop files here", detail: "Drag a file to the notch and the shelf opens.")
+                    EmptyState(icon: "tray.and.arrow.down", title: "Drop files here", detail: model.settings.shelfOnDrag ? "Drag a file to the notch and the shelf opens." : "Open this page, then drag a file here.")
                 } else {
                     ScrollView(.horizontal) {
                         LazyHStack(spacing: 6) { ForEach(shelf.items) { ShelfTile(item: $0, shelf: shelf).transition(.scale(scale: 0.8).combined(with: .opacity)) } }
@@ -312,7 +312,9 @@ struct ServersPage: View {
     var body: some View {
         VStack(spacing: 6) {
             PageHeader(title: "Dev servers", detail: "Listening on this Mac") {}
-            if let list = model.servers.servers, !Loading.isHeld {
+            if !model.settings.listsServers {
+                EmptyState(icon: "server.rack", title: "Dev servers are off", detail: "Turn them on in Settings, under Privacy.")
+            } else if let list = model.servers.servers, !Loading.isHeld {
                 if list.isEmpty {
                     EmptyState(icon: "server.rack", title: "No servers running", detail: "Start one and it shows up here within a few seconds.")
                 } else {
@@ -326,11 +328,10 @@ struct ServersPage: View {
                 SkeletonRows(count: 4)
             }
         }
-        .onChange(of: model.isShowing(.servers)) { _, on in
+        .onChange(of: model.isShowing(.servers) && model.settings.listsServers) { _, on in
             model.servers.watch(on)
             if !on { confirming = nil }
         }
-        .task { await model.servers.refresh() }
     }
 
     private func row(_ s: ServerMonitor.Server) -> some View {

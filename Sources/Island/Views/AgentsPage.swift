@@ -16,9 +16,13 @@ struct AgentsPage: View {
     @State private var tellsWhy = false
 
     var body: some View {
+        if model.settings.watchesAgents { sessions } else { TurnOnPage(permission: .agents) }
+    }
+
+    private var sessions: some View {
         let all = model.agents.agents ?? []
         let list = all.filter { filter == nil || $0.state == filter }
-        VStack(spacing: 8) {
+        return VStack(spacing: 8) {
             HStack(spacing: 6) {
                 Text("Agents").font(.system(size: 13, weight: .semibold)).padding(.leading, 6)
                 Spacer()
@@ -244,17 +248,25 @@ private struct UsageLoading: View {
     }
 }
 
-/// The Claude or Codex mark, shipped with Island so it does not depend on their desktop apps.
+/// Tells Claude and Codex apart by two letters and a colour. Not their logos: those belong to Anthropic and OpenAI, and using them needs permission.
 struct AgentIcon: View {
     let kind: Agent.Kind
     let size: CGFloat
     var body: some View {
-        if let image = Self.images[kind] { Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size).accessibilityLabel(kind.rawValue) }
-        else { Image(systemName: "sparkles").font(.system(size: size * 0.6, weight: .semibold)).frame(width: size, height: size) }
+        Image(nsImage: Self.images[kind]!).resizable().interpolation(.high).frame(width: size, height: size).accessibilityLabel(kind.rawValue)
     }
 
     static let images: [Agent.Kind: NSImage] = Agent.Kind.allCases.reduce(into: [:]) { all, kind in
-        all[kind] = Bundle.main.url(forResource: kind.rawValue.lowercased(), withExtension: "png").flatMap(NSImage.init(contentsOf:))
+        let (letters, tint): (String, NSColor) = kind == .claude ? ("Cl", .systemIndigo) : ("Cx", .systemTeal)
+        all[kind] = NSImage(size: CGSize(width: 64, height: 64), flipped: false) { r in
+            tint.blended(withFraction: 0.25, of: .black)!.setFill()
+            NSBezierPath(roundedRect: r, xRadius: 17, yRadius: 17).fill()
+            let base = NSFont.systemFont(ofSize: 34, weight: .bold)
+            let font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 34) } ?? base
+            let t = NSAttributedString(string: letters, attributes: [.font: font, .foregroundColor: NSColor.white]), s = t.size()
+            t.draw(at: CGPoint(x: (r.width - s.width) / 2, y: (r.height - s.height) / 2))
+            return true
+        }
     }
 }
 

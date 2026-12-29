@@ -11,9 +11,20 @@ final class Settings {
     var openOnHover: Bool { didSet { store.set(openOnHover, forKey: "openOnHover") } }
     var showSpeeds: Bool { didSet { store.set(showSpeeds, forKey: "showSpeeds") } }
     var useBits: Bool { didSet { store.set(useBits, forKey: "useBits") } }
+    /// Read what Claude and Codex keep on this Mac. Off until you say so, like the clipboard, music and speed checks (`Permission`).
+    var watchesAgents: Bool { didSet { store.set(watchesAgents, forKey: "watchesAgents") } }
+    var showsMusic: Bool { didSet { store.set(showsMusic, forKey: "showsMusic") } }
     var clipboardEnabled: Bool { didSet { store.set(clipboardEnabled, forKey: "clipboardEnabled") } }
     var copyAlerts: Bool { didSet { store.set(copyAlerts, forKey: "copyAlerts") } }
     var trackAlerts: Bool { didSet { store.set(trackAlerts, forKey: "trackAlerts") } }
+    var powerAlerts: Bool { didSet { store.set(powerAlerts, forKey: "powerAlerts") } }
+    var networkAlerts: Bool { didSet { store.set(networkAlerts, forKey: "networkAlerts") } }
+    var audioAlerts: Bool { didSet { store.set(audioAlerts, forKey: "audioAlerts") } }
+    var usesShortcuts: Bool { didSet { store.set(usesShortcuts, forKey: "usesShortcuts") } }
+    /// Dragging a file to the notch opens the shelf.
+    var shelfOnDrag: Bool { didSet { store.set(shelfOnDrag, forKey: "shelfOnDrag") } }
+    /// Look for dev servers, while their page is open.
+    var listsServers: Bool { didSet { store.set(listsServers, forKey: "listsServers") } }
     var showAgents: Bool { didSet { store.set(showAgents, forKey: "showAgents") } }
     var agentAlerts: Bool { didSet { store.set(agentAlerts, forKey: "agentAlerts") } }
     /// Light around the notch when something happens.
@@ -29,21 +40,35 @@ final class Settings {
     var savesResources: Bool { didSet { store.set(savesResources, forKey: "savesResources"); Resources.shared.evaluate() } }
     /// Measure the internet speed now and then, without being asked.
     var checksSpeed: Bool { didSet { store.set(checksSpeed, forKey: "checksSpeed") } }
+    /// You have been asked what Island may do.
+    var hasChosen: Bool { didSet { store.set(hasChosen, forKey: "hasChosen") } }
     /// Island has shown who made it.
     var hasSeenIntro: Bool { didSet { store.set(hasSeenIntro, forKey: "hasSeenIntro") } }
     var haptics: Bool { didSet { store.set(haptics, forKey: "haptics") } }
 
     private init() {
         store.register(defaults: [
-            "openOnHover": true, "showSpeeds": true, "useBits": false, "clipboardEnabled": true,
+            // Never on without asking. tests/run.sh checks this.
+            "watchesAgents": false, "clipboardEnabled": false, "showsMusic": false, "checksSpeed": false, "hasChosen": false,
+            "powerAlerts": true, "networkAlerts": true, "audioAlerts": true, "usesShortcuts": true, "shelfOnDrag": true, "listsServers": true,
+            "openOnHover": true, "showSpeeds": true, "useBits": false,
             "copyAlerts": true, "trackAlerts": true, "haptics": true, "showAgents": true, "agentAlerts": true,
-            "edgeLight": true, "pet": "", "petByNotch": true, "petReminders": true, "savesResources": true, "checksSpeed": true, "holidays": Holiday.allCases.map(\.rawValue),
+            "edgeLight": true, "pet": "", "petByNotch": true, "petReminders": true, "savesResources": true, "holidays": Holiday.allCases.map(\.rawValue),
             "homeWidgets": HomeWidget.standard.map(\.rawValue),
         ])
         openOnHover = store.bool(forKey: "openOnHover")
         showSpeeds = store.bool(forKey: "showSpeeds")
         useBits = store.bool(forKey: "useBits")
         clipboardEnabled = store.bool(forKey: "clipboardEnabled")
+        watchesAgents = store.bool(forKey: "watchesAgents")
+        showsMusic = store.bool(forKey: "showsMusic")
+        powerAlerts = store.bool(forKey: "powerAlerts")
+        networkAlerts = store.bool(forKey: "networkAlerts")
+        audioAlerts = store.bool(forKey: "audioAlerts")
+        usesShortcuts = store.bool(forKey: "usesShortcuts")
+        shelfOnDrag = store.bool(forKey: "shelfOnDrag")
+        listsServers = store.bool(forKey: "listsServers")
+        hasChosen = store.bool(forKey: "hasChosen")
         copyAlerts = store.bool(forKey: "copyAlerts")
         trackAlerts = store.bool(forKey: "trackAlerts")
         haptics = store.bool(forKey: "haptics")
@@ -75,11 +100,11 @@ final class Settings {
     private(set) var launchAtLogin: Bool
     private(set) var launchError: String?
 
-    /// On from the first launch of an installed Island. After that the switch is yours.
-    func enableLaunchAtLoginOnce() {
-        guard Self.isInstalled, !store.bool(forKey: "didEnableLogin") else { return }
-        setLaunchAtLogin(true)
-        if launchError == nil { store.set(true, forKey: "didEnableLogin") }
+    /// `./setup.sh --set open-at-login=on` leaves a note, because only the app itself can tell macOS.
+    func applyRequestedLogin() {
+        guard Self.isInstalled, let on = store.object(forKey: "openAtLogin") as? Bool else { return }
+        store.removeObject(forKey: "openAtLogin")
+        setLaunchAtLogin(on)
     }
 
     func setLaunchAtLogin(_ on: Bool) {

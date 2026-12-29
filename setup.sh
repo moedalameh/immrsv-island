@@ -1,7 +1,8 @@
 #!/bin/bash
 # Sets up Island on this Mac. Never asks anything, so an AI agent can run it. See AGENTS.md.
 #
-#   ./setup.sh                     check this Mac, build, install to ~/Applications, start, open at login
+#   ./setup.sh                     check this Mac, build, install to ~/Applications, start
+#   ./setup.sh --certificate       the same, signed with your own Apple Development certificate
 #   ./setup.sh --check             only say whether this Mac is supported; changes nothing
 #   ./setup.sh --set key=value …   change settings of the installed Island (--set alone lists them)
 #   ./setup.sh --uninstall         remove Island; your settings stay
@@ -52,8 +53,9 @@ check() {
   echo "ok: Swift $s"
 }
 
-KEYS="open-on-hover:openOnHover speeds-by-notch:showSpeeds speeds-in-bits:useBits clipboard-history:clipboardEnabled copy-alerts:copyAlerts
-track-alerts:trackAlerts agents:showAgents agent-alerts:agentAlerts edge-light:edgeLight pet-by-notch:petByNotch
+KEYS="agents:watchesAgents music:showsMusic open-at-login:openAtLogin dev-servers:listsServers power-alerts:powerAlerts network-alerts:networkAlerts
+audio-alerts:audioAlerts shortcuts:usesShortcuts shelf-on-drag:shelfOnDrag open-on-hover:openOnHover speeds-by-notch:showSpeeds speeds-in-bits:useBits clipboard-history:clipboardEnabled copy-alerts:copyAlerts
+track-alerts:trackAlerts agents-by-notch:showAgents agent-alerts:agentAlerts edge-light:edgeLight pet-by-notch:petByNotch
 pet-reminders:petReminders save-resources:savesResources check-speed:checksSpeed trackpad-taps:haptics"
 WIDGETS="media mac pet network timer agents usage clock clipboard"
 list_settings() {
@@ -91,7 +93,7 @@ install() {
   check || return $?
   echo "Building. This takes about a minute the first time."
   mkdir -p build
-  if ! scripts/build.sh > build/setup.log 2>&1; then tail -25 build/setup.log; echo "fail: the build did not work. The whole log is in build/setup.log."; return 1; fi
+  if ! scripts/build.sh "$@" > build/setup.log 2>&1; then tail -25 build/setup.log; echo "fail: the build did not work. The whole log is in build/setup.log."; return 1; fi
   mkdir -p "$HOME/Applications"
   stop
   rm -rf "$APP" && ditto build/Island.app "$APP" || { echo "fail: could not copy to $APP"; return 1; }
@@ -105,16 +107,15 @@ uninstall() {
   [ -d "$APP" ] || { echo "ok: Island is not installed"; return 0; }
   [ "$(id_of "$APP")" = $ID ] || { echo "fail: $APP is a different app with the same name. Nothing was removed."; return 1; }
   stop; rm -rf "$APP"
-  # So that installing again turns open at login back on.
-  defaults delete $ID didEnableLogin 2>/dev/null
   echo "ok: Island was removed. Settings and pets are kept, for if it comes back. To remove those too: defaults delete $ID"
 }
 
 case "${1:-}" in
   "") install ;;
+  --certificate) install --certificate ;;
   --check) check ;;
   --set) shift; set_all "$@" ;;
   --uninstall) uninstall ;;
-  -h|--help) sed -n '2,12s/^# \{0,1\}//p' "$0" ;;
-  *) echo "fail: $1 is not an option"; sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 1 ;;
+  -h|--help) sed -n '2,13s/^# \{0,1\}//p' "$0" ;;
+  *) echo "fail: $1 is not an option"; sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac

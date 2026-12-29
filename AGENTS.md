@@ -1,6 +1,6 @@
 # Guide for AI agents
 
-Island is a Dynamic Island for the MacBook notch, made by IMMRSV. Most people who send you here want one thing: Island running on their Mac. `setup.sh` does all of it and never asks a question.
+Island is an app for the MacBook notch, made by IMMRSV. Most people who send you here want one thing: Island running on their Mac. `setup.sh` does all of it and never asks a question.
 
 ## Set it up
 
@@ -28,8 +28,9 @@ Island is a Dynamic Island for the MacBook notch, made by IMMRSV. Most people wh
 3. **Tell the person**, briefly:
    - It is running. Rest the pointer on the notch to open it, and right-click it for Settings.
    - Any warnings from step 1.
-   - It measures the internet speed with Cloudflare now and then, which uses data (up to about 7 MB each time). It can be turned off.
-   - It opens at every login. That can be turned off in Settings, under General.
+   - A window asks what Island may do: follow Claude and Codex, keep clipboard history, show music, check the internet speed, open at login. All of it is off until they turn it on, there or later in Settings, under Privacy.
+
+**Do not turn these five on for them** unless they told you to, by name. They read private things, use the internet or start by themselves, so it is the person's choice. The same goes for `./setup.sh --certificate`, which signs with the person's own Apple Development certificate: only when they ask for it.
 
 The app does not need this folder afterwards. Run the same commands again to update.
 
@@ -45,8 +46,10 @@ The app does not need this folder afterwards. Run the same commands again to upd
 ```bash
 ./setup.sh --set                                  # lists every setting
 ./setup.sh --set pet=leo home=pet,network,timer   # a cat, and these widgets on Home
-./setup.sh --set copy-alerts=off check-speed=off
+./setup.sh --set copy-alerts=off edge-light=off
 ```
+
+`agents`, `clipboard-history`, `music`, `check-speed` and `open-at-login` are the five from step 3: only on the person's word.
 
 This restarts Island. A pet only gets hungry and tired while its `pet` widget is on Home and the person is using the Mac. Do not delete the `petCare` setting: it is the pet's life so far.
 
@@ -70,7 +73,8 @@ Always name the app with `-a`: other apps called Island exist.
 
 - **The build fails:** the end of `build/setup.log` says why. Most often the Command Line Tools are too old.
 - **It runs but nothing shows:** Island hides while an app is in full screen. Otherwise, run `./setup.sh` again.
-- **Music does not show:** the person has to allow Island under System Settings, Privacy & Security, Automation.
+- **Music, agents or the clipboard do not show:** they are off until the person turns them on in Settings, under Privacy.
+- **Music still does not show:** the person has to allow Island under System Settings, Privacy & Security, Automation.
 - **Remove it:** `./setup.sh --uninstall`. Settings stay.
 
 ## Changing the code

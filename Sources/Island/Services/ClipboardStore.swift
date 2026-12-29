@@ -36,13 +36,13 @@ struct ClipItem: Identifiable {
     }
 }
 
-/// Clipboard history. It lives in memory only and is gone when Island quits.
+/// Clipboard history, only while you allow it. It lives in memory only and is gone when Island quits or you turn it off.
 @MainActor @Observable
 final class ClipboardStore {
     private(set) var items: [ClipItem] = []
     @ObservationIgnored var onCopy: ((ClipItem) -> Void)?
     @ObservationIgnored private let pb = NSPasteboard.general
-    @ObservationIgnored private var count: Int
+    @ObservationIgnored private var count = 0
     @ObservationIgnored private var timer: Timer?
 
     private static let limit = 40
@@ -54,7 +54,11 @@ final class ClipboardStore {
     ]
     private static let ignoredApps: Set<String> = ["com.bitwarden.desktop", "com.apple.Passwords", "com.apple.keychainaccess", "com.1password.1password"]
 
-    init() {
+    func watch(_ on: Bool) {
+        guard on != (timer != nil) else { return }
+        timer?.invalidate(); timer = nil
+        guard on else { items = []; return }
+        // What was copied before is not part of it.
         count = pb.changeCount
         let t = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.poll() } }
         t.tolerance = 0.1
@@ -65,7 +69,6 @@ final class ClipboardStore {
     private func poll() {
         guard pb.changeCount != count else { return }
         count = pb.changeCount
-        guard Settings.shared.clipboardEnabled else { return }
         let types = pb.types ?? []
         guard !types.contains(where: { Self.hidden.contains($0.rawValue) }) else { return }
         let app = NSWorkspace.shared.frontmostApplication

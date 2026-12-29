@@ -126,12 +126,25 @@ final class IslandModel {
         }
         runScenes(after: 8)
         tune()
+        followSwitches()
         PetMind.shared.remind = { [weak self] pet, need, value in
             guard let self, self.phase == .closed, self.alert == nil, !self.showsScene, !self.isFullscreen else { return false }
             self.post(.init(icon: need.icon, tint: .orange, title: need.title(pet), value: "\(Int(value * 100))%", tab: .home, duration: 3.5, key: "pet"))
             return true
         }
     }
+
+    /// What you did not allow does not run at all, and stops the moment you turn it off.
+    private func followSwitches() {
+        let on = withObservationTracking {
+            (agents: settings.watchesAgents, clipboard: settings.clipboardEnabled, music: settings.showsMusic, speed: settings.checksSpeed)
+        } onChange: { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.followSwitches() } } }
+        agents.watch(on.agents); clipboard.watch(on.clipboard); media.watch(on.music)
+        if checkedSpeed, !on.speed { speed.forget() }
+        checkedSpeed = on.speed
+    }
+
+    @ObservationIgnored private var checkedSpeed = false
 
     /// The network counters are read every second only while someone can see them.
     private func tune() {

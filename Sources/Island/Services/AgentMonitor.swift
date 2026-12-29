@@ -40,7 +40,7 @@ struct AgentUsage: Equatable, Sendable {
     var asOf: Date
 }
 
-/// Follows Claude and Codex sessions by reading the files both apps keep on this Mac. Nothing is changed or sent.
+/// Follows Claude and Codex sessions by reading the files both apps keep on this Mac, only while you allow it. Nothing is changed or sent.
 @MainActor @Observable
 final class AgentMonitor {
     private(set) var agents: [Agent]?
@@ -54,11 +54,20 @@ final class AgentMonitor {
     @ObservationIgnored private var seen: Set<String> = []
     @ObservationIgnored private var ending: [String: Date] = [:]
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private let reader = AgentReader()
+    @ObservationIgnored private var reader = AgentReader()
 
     var working: [Agent] { agents?.filter { $0.state == .working } ?? [] }
 
-    init() {
+    /// Off, it reads nothing and forgets what it read.
+    func watch(_ on: Bool) {
+        guard on != (task != nil) else { return }
+        task?.cancel(); task = nil
+        guard on else {
+            reader = AgentReader()
+            seen = []; ending = [:]
+            update(\.agents, nil); update(\.waiting, []); update(\.usage, []); update(\.hasUsage, false)
+            return
+        }
         task = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
@@ -118,7 +127,7 @@ final class AgentMonitor {
     private(set) var isRefreshing = false
     /// Reads everything again right now, for the refresh button.
     func refreshNow() async {
-        guard !isRefreshing else { return }
+        guard !isRefreshing, task != nil else { return }
         isRefreshing = true
         await reader.forgetUsage()
         await refresh()
@@ -131,7 +140,10 @@ final class AgentMonitor {
         let new = await reader.read(kinds, codexRuns: codexRuns).filter { a in
             hidden[a.id].map { a.since.timeIntervalSince1970 > $0 } ?? true
         }
-        update(\.usage, await reader.usage(kinds))
+        let used = await reader.usage(kinds)
+        // Turned off while it was reading.
+        guard task != nil, !Task.isCancelled else { return }
+        update(\.usage, used)
         update(\.hasUsage, true)
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         // The session on screen in Claude is the one focused last.
