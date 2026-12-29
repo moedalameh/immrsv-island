@@ -59,23 +59,34 @@ final class Settings {
         petReminders = store.bool(forKey: "petReminders")
         holidays = Set((store.stringArray(forKey: "holidays") ?? []).compactMap(Holiday.init))
         home = HomeLayout(stored: store.stringArray(forKey: "homeWidgets") ?? [])
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        launchAtLogin = Self.opensAtLogin
     }
+
+    /// macOS keeps one login record for all copies of Island, and even asking for its status moves the record to
+    /// the copy that asks. So a test build never asks: when its folder is gone, nothing would open at login.
+    private static let isInstalled: Bool = {
+        let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
+        let places = [home + "/Applications/Island.app", "/Applications/Island.app"]
+        let here = Bundle.main.bundleURL.resolvingSymlinksInPath().path
+        return places.contains { URL(filePath: $0).resolvingSymlinksInPath().path == here }
+    }()
+    private static var opensAtLogin: Bool { isInstalled && SMAppService.mainApp.status == .enabled }
 
     private(set) var launchAtLogin: Bool
     private(set) var launchError: String?
 
     /// On from the first launch of an installed Island. After that the switch is yours.
     func enableLaunchAtLoginOnce() {
-        guard Bundle.main.bundlePath.hasSuffix("/Applications/Island.app"), !store.bool(forKey: "didEnableLogin") else { return }
+        guard Self.isInstalled, !store.bool(forKey: "didEnableLogin") else { return }
         setLaunchAtLogin(true)
         if launchError == nil { store.set(true, forKey: "didEnableLogin") }
     }
 
     func setLaunchAtLogin(_ on: Bool) {
         launchError = nil
+        guard Self.isInstalled else { launchError = "Only the Island in your Applications folder can open at login."; return }
         do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() }
         catch { launchError = error.localizedDescription }
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        launchAtLogin = Self.opensAtLogin
     }
 }
