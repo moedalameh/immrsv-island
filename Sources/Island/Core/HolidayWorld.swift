@@ -123,7 +123,7 @@ final class Sketch {
 
 /// Something that passes by. It returns how long it takes.
 struct Act {
-    /// It comes through the sky, behind what is beside the notch.
+    /// It comes through the sky, which only the closed island shows.
     var flies = false
     /// It may come from the other side too. Not with words on it.
     var turns = true
@@ -132,15 +132,15 @@ struct Act {
     let play: @MainActor (Sketch) -> Double
 }
 
-/// The little world the island looks out on during a holiday. It is there all day: a strip under the notch with scenery that lives,
-/// and every now and then something passes by. When the Mac should do less, it stands still like a picture.
+/// The little world the island looks out on during a holiday. It is there all day: beside the notch and never lower than it, with scenery
+/// that lives, and every now and then something passes by. The open island has it along its lower edge. When the Mac should do less, it stands still like a picture.
 @MainActor
 final class HolidayWorld {
-    /// How much taller it makes the island.
+    /// How much taller it makes the open island. The closed one stays as high as the notch.
     static let drop: CGFloat = 18
 
     let layer = CALayer()
-    /// Something is flying past what is beside the notch, for this many seconds.
+    /// Something passes what is beside the notch, for this many seconds.
     var onFlight: ((Double) -> Void)?
 
     private var holiday: Holiday?
@@ -156,8 +156,8 @@ final class HolidayWorld {
     init() {
         layer.zPosition = -1
         for (i, s) in shades.enumerated() {
-            s.frame = CGRect(x: i == 0 ? -Sketch.reach : 0, y: -54, width: Sketch.reach, height: 36)
-            s.colors = [CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 0)]; s.locations = [0, 0.86, 1]
+            s.frame = CGRect(x: i == 0 ? -Sketch.reach : 0, y: -40, width: Sketch.reach, height: 36)
+            s.colors = [CGColor(gray: 0, alpha: 0.92), CGColor(gray: 0, alpha: 0.92), CGColor(gray: 0, alpha: 0)]; s.locations = [0, 0.84, 1]
             s.zPosition = 1; s.opacity = 0
             layer.addSublayer(s)
         }
@@ -201,7 +201,7 @@ final class HolidayWorld {
 
     /// What there is beside the notch: nothing, so the sky shows, or something to read, which nothing may stand behind.
     enum Side { case free, taken, words }
-    /// `x` is the middle of the right side.
+    /// `x` is where the moon is.
     func open(_ l: Side, _ r: Side, at x: CGFloat, isOpen: Bool) {
         self.isOpen = isOpen
         let isLeftFree = l == .free, isRightFree = r == .free
@@ -210,7 +210,7 @@ final class HolidayWorld {
         right.opacity = isRightFree && !isOpen ? 1 : 0
         shades[0].opacity = l == .words && !isOpen ? 1 : 0
         shades[1].opacity = r == .words && !isOpen ? 1 : 0
-        // What stands higher than the strip becomes small enough for it.
+        // What stands behind words becomes small enough to stay below them.
         for t in talls where abs(t.layer.position.x) > 80 {
             let isSmall = !isOpen && (t.layer.position.x < 0 ? l : r) == .words
             t.layer.transform = isSmall ? CATransform3DScale(t.full, t.fit, t.fit, 1) : t.full
@@ -243,12 +243,12 @@ final class HolidayWorld {
         for l in [glow, sky, back, acts, front, air] { layer.addSublayer(l) }
         sky.addSublayer(left); sky.addSublayer(right); right.addSublayer(body)
         left.opacity = 0; right.opacity = 0
-        body.position.y = -33
+        body.position.y = -21; body.transform = CATransform3DMakeScale(0.82, 0.82, 1)
         new.draw(k, back: back, front: front, air: air, left: left, right: right, body: body)
         parts = [sky, back, front, air]
         talls = (back.sublayers ?? []).filter { !($0 is CAShapeLayer) }.compactMap {
-            let top = -Self.extent($0).minY * $0.transform.m22, room = 16.5 + $0.position.y
-            return top > room ? ($0, $0.transform, max(0.72, room / top)) : nil
+            let top = -Self.extent($0).minY * $0.transform.m22, room = 11 + $0.position.y
+            return top > room ? ($0, $0.transform, max(0.5, room / top)) : nil
         }
         for l in [back, front, left, right] { Self.settle(l, but: talls.map(\.layer)) }
         if moves { for l in [back, front] { rise(l) } }
@@ -316,7 +316,8 @@ final class HolidayWorld {
         acts.addSublayer(k.stage)
         let time = act.play(k)
         CATransaction.commit()
-        if act.flies { onFlight?(time); for s in shades where s.opacity > 0 { s.add(Self.aside(time, to: 0), forKey: "aside") } }
+        // It passes behind what is written beside the notch, which makes way for it.
+        if !isOpen { onFlight?(time); for s in shades where s.opacity > 0 { s.add(Self.aside(time, to: 0), forKey: "aside") } }
         if act.walks { for l in [parts[1], parts[2]] { l.add(Self.aside(time, to: 0.42, edge: 0.06), forKey: "aside") } }
         let stage = k.stage
         Task {
@@ -394,8 +395,8 @@ extension Holiday {
             k.stars(left, right)
             k.skyline(back, 0x27356F, windows: 0, low: 5); k.skyline(back, 0x40529F, windows: 0xFFD98A, low: 0)
             k.clockTower(131, in: back)
-            for (i, s) in [(-128, 30), (-52, 13), (22, 13), (96, 29), (152, 37), (-240, 24), (232, 26)].enumerated() as EnumeratedSequence<[(CGFloat, CGFloat)]> {
-                k.firework(s.0, -s.1, [0xFFD46B, 0x7CC7FF, 0xFF8A7A, 0xB8A5FF, 0x8FE0B0, 0xFF9DC2, 0xFFD46B][i], i == 1 || i == 2 ? 7 : 11, every: 5.5 + Double(i) * 0.9, in: air)
+            for (i, s) in [(-130, 21), (-52, 13), (22, 13), (102, 20), (153, 22), (-240, 21), (232, 21)].enumerated() as EnumeratedSequence<[(CGFloat, CGFloat)]> {
+                k.firework(s.0, -s.1, [0xFFD46B, 0x7CC7FF, 0xFF8A7A, 0xB8A5FF, 0x8FE0B0, 0xFF9DC2, 0xFFD46B][i], i == 1 || i == 2 ? 7 : 9.5, every: 5.5 + Double(i) * 0.9, in: air)
             }
             front.addSublayer(k.fill(k.box(-Sketch.reach, -3, 2 * Sketch.reach, 4), 0x141B3E, front))
         case .valentine:
@@ -414,7 +415,7 @@ extension Holiday {
             k.palm(-164, 20, in: back); k.palm(168, 19, in: back); k.palm(-286, 21, in: back); k.palm(288, 20, in: back)
             if isEid {
                 k.wheel(-122, in: back); k.bunting(front)
-                k.firework(-60, -13, 0xFFD46B, 6.5, every: 6.4, in: air); k.firework(34, -13, 0xFF9DC2, 6.5, every: 7.7, in: air); k.firework(146, -34, 0x8FE0FF, 10, every: 8.3, in: air); k.firework(-236, -24, 0xFFD46B, 11, every: 7.1, in: air)
+                k.firework(-60, -13, 0xFFD46B, 6.5, every: 6.4, in: air); k.firework(34, -13, 0xFF9DC2, 6.5, every: 7.7, in: air); k.firework(148, -21, 0x8FE0FF, 9, every: 8.3, in: air); k.firework(-236, -21, 0xFFD46B, 9, every: 7.1, in: air)
             } else { k.lanterns(front) }
             k.fill(k.box(-Sketch.reach, -3, 2 * Sketch.reach, 4), isEid ? 0x0B3438 : 0x17133F, front)
         case .easter, .orthodoxEaster:
@@ -455,7 +456,7 @@ extension Sketch {
         for (l, side) in [(left, -1), (right, 1)] as [(CALayer, CGFloat)] {
             for i in 0..<9 {
                 let r = CGFloat([1.6, 1, 1.3][i % 3])
-                let s = fill(oval(0, 0, r, r), 0xFFFFFF, l); s.position = P(x: side * .random(in: 98...156), y: .random(in: -46 ... -24)); s.opacity = 0.8
+                let s = fill(oval(0, 0, r, r), 0xFFFFFF, l); s.position = P(x: side * .random(in: 98...156), y: .random(in: -30 ... -17)); s.opacity = 0.8
                 loop(s, "opacity", [0.9, 0.25, 0.9], every: .random(in: 2.6...5))
             }
         }
@@ -475,7 +476,7 @@ extension Sketch {
         fill(oval(0, 0, 14.5, 14.5), 0xFFD45C, l, glow: 6)
     }
     func clouds(_ left: CALayer, _ right: CALayer) {
-        for (l, x, y, s) in [(left, -138, -35, 1), (left, -110, -28, 0.7)] as [(CALayer, CGFloat, CGFloat, CGFloat)] {
+        for (l, x, y, s) in [(left, -140, -24, 0.9), (left, -108, -19, 0.65)] as [(CALayer, CGFloat, CGFloat, CGFloat)] {
             let g = group(x, y, scale: s, in: l)
             fill(box(-11, -1, 22, 6, 3), 0xF6EDE4, g); fill(oval(-3, -2, 10, 9), 0xF6EDE4, g); fill(oval(4.4, -0.6, 8, 7), 0xF6EDE4, g)
             loop(g, "position.x", [x - 5, x + 5, x - 5], every: 14)
@@ -508,14 +509,14 @@ extension Sketch {
             f.backgroundColor = c(0xFFFFFF, r > 2 ? 0.95 : 0.7); f.bounds = CGRect(x: 0, y: 0, width: r, height: r); f.cornerRadius = r / 2
             l.addSublayer(f)
             let x = -Self.reach + (CGFloat(i) + 0.5) * 2 * Self.reach / CGFloat(n) + .random(in: -4...4), s = CGFloat.random(in: 4...9)
-            loop(f, "position", [at(x, -53), at(x + s, -35), at(x - s * 0.3, -18), at(x + s * 0.6, 2)], every: Double(9.5 - r * 1.6) + .random(in: 0...1.5), .linear)
+            loop(f, "position", [at(x, -40), at(x + s, -26), at(x - s * 0.3, -12), at(x + s * 0.6, 2)], every: Double(9.5 - r * 1.6) + .random(in: 0...1.5), .linear)
         }
     }
     func hearts(_ l: CALayer, _ n: Int) {
         for i in 0..<n {
             let k = CGFloat.random(in: 3.4...6.4), f = fill(Shapes.heart(CGRect(x: -k / 2, y: -k / 2, width: k, height: k * 0.93)), [0xFF5C7C, 0xFF9DAE, 0xFFC9D2][i % 3], l)
             let x = -300 + CGFloat(i) * 600 / CGFloat(n - 1) + .random(in: -10...10), d = Double.random(in: 7...11), p = Double.random(in: 0...1)
-            loop(f, "position", [at(x, 4), at(x + 6, -14), at(x - 5, -33), at(x + 3, -52)], every: d, .linear, phase: p)
+            loop(f, "position", [at(x, 4), at(x + 6, -10), at(x - 5, -24), at(x + 3, -38)], every: d, .linear, phase: p)
             loop(f, "opacity", [0, 0.95, 0.8, 0], every: d, times: [0, 0.2, 0.7, 1], .linear, phase: p)
         }
     }

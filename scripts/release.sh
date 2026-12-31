@@ -18,6 +18,7 @@ lipo -create -output "$APP/Contents/MacOS/Island" "$(swift build -c release --ar
 strip -x "$APP/Contents/MacOS/Island"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns Resources/agents/* LICENSE BRAND.md "$APP/Contents/Resources/"
+cp -R Resources/add-ons "$APP/Contents/Resources/"
 V=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
 
 DEV=$(security find-identity -v -p codesigning 2>/dev/null | awk '/Developer ID Application/{print $2; exit}')

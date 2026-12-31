@@ -2,11 +2,17 @@
 
 import SwiftUI
 
-enum IslandTab: String, CaseIterable, Identifiable {
+enum IslandTab: Hashable, Identifiable {
     case home, agents, clipboard, shelf, network, servers
-    var id: String { rawValue }
+    /// One that a person added (`AddOns`), by its folder's name.
+    case addOn(String)
+    static let own: [IslandTab] = [.home, .agents, .clipboard, .shelf, .network, .servers]
+    @MainActor static var all: [IslandTab] { own + AddOns.shared.tabs.map { .addOn($0.id) } }
+    @MainActor init?(name: String) { if let t = Self.all.first(where: { $0.id == name }) { self = t } else { return nil } }
+    var id: String { if case .addOn(let id) = self { id } else { "\(self)" } }
+    @MainActor private var addOn: AddOn? { if case .addOn(let id) = self { AddOns.shared.find(id) } else { nil } }
 
-    var icon: String {
+    @MainActor var icon: String {
         switch self {
         case .home: "house.fill"
         case .agents: "sparkles"
@@ -14,10 +20,11 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .shelf: "tray.fill"
         case .network: "chart.bar.xaxis"
         case .servers: "server.rack"
+        case .addOn: addOn?.icon ?? "puzzlepiece.extension.fill"
         }
     }
 
-    var title: String {
+    @MainActor var title: String {
         switch self {
         case .home: "Home"
         case .agents: "Agents"
@@ -25,12 +32,14 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .shelf: "Shelf"
         case .network: "Network"
         case .servers: "Dev servers"
+        case .addOn(let id): addOn?.name ?? id
         }
     }
 
     /// Height of the content under the notch strip.
-    var contentHeight: CGFloat {
+    @MainActor var contentHeight: CGFloat {
         switch self {
+        case .addOn: addOn?.tab?.height ?? 158
         case .home: 158
         case .agents: 304
         case .clipboard: 268
@@ -216,22 +225,29 @@ final class IslandModel {
     }
 
     /// The sides of the notch where nothing else is: the holiday's sky shows there.
-    var isLeftFree: Bool { alert == nil && !hasActivity && !showsAgents && !settings.showSpeeds }
+    var isLeftFree: Bool { alert == nil && !hasActivity && !showsAgents && !settings.showSpeeds && note == nil }
     var isRightFree: Bool { !isRightWritten && !showsPet }
     var isRightJustPet: Bool { !isRightWritten && showsPet }
-    private var isRightWritten: Bool { alert != nil || showsAgents || media.isPlaying && timer.isActive || settings.showSpeeds && hasActivity }
+    private var isRightWritten: Bool { alert != nil || showsAgents || media.isPlaying && timer.isActive || settings.showSpeeds && hasActivity || isNoteRight }
+    /// What an add-on says beside the notch, on the side that has room: none when both are taken.
+    var note: AddOnContent.Note? {
+        guard let n = AddOns.shared.note, isLeftOpen || !showsPet && !(settings.showSpeeds && hasActivity) && !showsAgents && !(media.isPlaying && timer.isActive) else { return nil }
+        return n
+    }
+    private var isLeftOpen: Bool { !hasActivity && !showsAgents && !settings.showSpeeds }
+    var isNoteRight: Bool { note != nil && !isLeftOpen }
 
     @ObservationIgnored private var alertTask: Task<Void, Never>?
 
     var hasActivity: Bool { media.isPlaying || timer.isActive }
     var showsAgents: Bool { settings.showAgents && !(agents.working.isEmpty && agents.waiting.isEmpty) }
-    var showsWings: Bool { !isFullscreen && (settings.showSpeeds || hasActivity || showsAgents || showsPet || theme != nil) }
+    var showsWings: Bool { !isFullscreen && (settings.showSpeeds || hasActivity || showsAgents || showsPet || theme != nil || note != nil) }
 
     /// The pet gives up its place when both sides of the notch are busy.
     var showsPet: Bool {
         settings.pet != nil && settings.petByNotch && !isFullscreen && !(media.isPlaying && timer.isActive) && !(hasActivity && showsAgents)
     }
-    var petHasBothSides: Bool { !settings.showSpeeds && !hasActivity && !showsAgents }
+    var petHasBothSides: Bool { !settings.showSpeeds && !hasActivity && !showsAgents && note == nil }
     var isAgentWaiting: Bool { settings.showAgents && !agents.waiting.isEmpty }
     var petMood: PetMood { isAgentWaiting ? .waiting : media.isPlaying ? .music : phase == .hover ? .hello : .free }
 
@@ -241,16 +257,16 @@ final class IslandModel {
         if phase == .open {
             return CGSize(width: Self.openWidth, height: notch.height + (showsWelcome ? WelcomePage.height : contentHeight(tab)) + (showsWorld ? HolidayWorld.drop : 0))
         }
+        // Closed, it is exactly as high as the notch, whatever it shows. Only a message that hangs below makes it higher.
         var s = CGSize(width: notch.width + (showsWings ? 2 * side : 0), height: notch.height)
         if let alert {
             switch alert.style {
             case .side: s.width = notch.width + 2 * alert.wing
             case .below:
                 s.width = notch.width + 2 * alert.belowWing
-                s.height += IslandAlert.belowHeight
+                s.height += IslandAlert.belowHeight + (showsWorld ? HolidayWorld.drop : 0)
             }
         }
-        if showsWorld { s.height += HolidayWorld.drop }
         if phase == .hover { s.width += 12; s.height += 5 }
         return s
     }
@@ -320,8 +336,8 @@ final class IslandModel {
 
     func stepTab(_ delta: Int) {
         guard !showsIntro, !showsWelcome, !isEditingHome else { return }
-        let all = IslandTab.allCases
-        let i = all.firstIndex(of: tab)! + delta
+        let all = IslandTab.all
+        let i = (all.firstIndex(of: tab) ?? 0) + delta
         if all.indices.contains(i) { tab = all[i] }
     }
 }

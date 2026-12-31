@@ -7,8 +7,10 @@ enum SettingsWindow {
     static var model: IslandModel?
     private static var window: NSWindow?
 
-    static func showPrivacy() {
-        UserDefaults.standard.set(Pane.privacy.rawValue, forKey: "settingsPane")
+    static func showPrivacy() { show(.privacy) }
+    static func showAddOns() { show(.addOns) }
+    private static func show(_ p: Pane) {
+        UserDefaults.standard.set(p.rawValue, forKey: "settingsPane")
         show()
     }
 
@@ -51,7 +53,7 @@ enum SettingsWindow {
 }
 
 private enum Pane: String, CaseIterable, Identifiable {
-    case general, privacy, home, agents, pet, holidays, alerts, network, shortcuts
+    case general, privacy, home, agents, pet, holidays, alerts, network, shortcuts, addOns
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -64,6 +66,7 @@ private enum Pane: String, CaseIterable, Identifiable {
         case .alerts: "Alerts and light"
         case .network: "Network and clipboard"
         case .shortcuts: "Shortcuts"
+        case .addOns: "Add-ons"
         }
     }
     var icon: String {
@@ -77,6 +80,7 @@ private enum Pane: String, CaseIterable, Identifiable {
         case .alerts: "bell.badge.fill"
         case .network: "wifi"
         case .shortcuts: "command"
+        case .addOns: "puzzlepiece.extension.fill"
         }
     }
     var tint: Color {
@@ -90,6 +94,7 @@ private enum Pane: String, CaseIterable, Identifiable {
         case .alerts: .pink
         case .network: .teal
         case .shortcuts: .indigo
+        case .addOns: .purple
         }
     }
 }
@@ -174,6 +179,7 @@ struct SettingsView: View {
                 Toggle(isOn: $s.listsServers) { Text("List dev servers"); Text("Looks for servers running on this Mac, only while their page is open.") }
             }
         case .home: EmptyView()
+        case .addOns: AddOnSettings()
         case .agents:
             Section { PermissionToggle(permission: .agents) }
             Section {
@@ -207,7 +213,7 @@ struct SettingsView: View {
                     }
                 }
             } footer: {
-                Text("The island celebrates these days from morning to night: a little world under the notch that is alive, with visitors now and then. It stands still while nobody is at the Mac and when Island saves power. Ramadan and Eid follow the Umm al-Qura calendar, so they can differ from your country by a day.")
+                Text("The island celebrates these days from morning to night: a little world beside the notch that is alive, with visitors now and then. It stands still while nobody is at the Mac and when Island saves power. Ramadan and Eid follow the Umm al-Qura calendar, so they can differ from your country by a day.")
             }
         case .alerts:
             Section {
@@ -355,7 +361,7 @@ struct SettingsView: View {
     }
 }
 
-private struct IconTile: View {
+struct IconTile: View {
     let icon: String
     let tint: Color
     var body: some View {

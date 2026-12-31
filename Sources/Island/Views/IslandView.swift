@@ -19,6 +19,8 @@ struct WingsView: View {
                 .frame(width: model.side)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Room for the ground of the holiday.
+        .offset(y: model.showsWorld ? -2.5 : 0)
         // The same spring as the island, so what is in a side stays in its middle.
         .animation(.spring(duration: 0.36, bounce: 0.08), value: model.side)
     }
@@ -34,12 +36,14 @@ struct WingsView: View {
         } else if model.showsAgents {
             AgentsCompact(agents: model.agents, showsState: model.showsPet)
         } else if model.settings.showSpeeds {
-            if model.showsPet || model.theme != nil { bothSpeeds } else { speed(\.down, "arrow.down", .down) }
+            if model.showsPet || model.theme != nil || model.note != nil { bothSpeeds } else { speed(\.down, "arrow.down", .down) }
+        } else if let n = model.note {
+            AddOnNote(note: n)
         }
     }
 
     /// A song or a timer that has the notch to itself uses both sides of it.
-    private var isSpread: Bool { model.media.isPlaying != model.timer.isActive && !model.showsAgents && !model.showsPet && !model.settings.showSpeeds && model.theme == nil }
+    private var isSpread: Bool { model.media.isPlaying != model.timer.isActive && !model.showsAgents && !model.showsPet && !model.settings.showSpeeds && model.theme == nil && model.note == nil }
     private var bars: some View { Equalizer(isPlaying: true, color: model.media.accent).frame(width: 16, height: 13) }
 
     private var bothSpeeds: some View {
@@ -62,6 +66,8 @@ struct WingsView: View {
             if model.media.isPlaying { bars } else { TimerCompact(timer: model.timer, part: .time) }
         } else if model.settings.showSpeeds, model.hasActivity {
             bothSpeeds
+        } else if model.isNoteRight, let n = model.note {
+            AddOnNote(note: n)
         } else if let h = model.theme {
             if h.hasWords { HolidayWords(holiday: h) }
         } else if model.settings.showSpeeds {
@@ -207,25 +213,38 @@ struct HeaderView: View {
     let controller: IslandController
     @Namespace private var tabs
 
+    private var addOns: [IslandTab] { AddOns.shared.tabs.map { .addOn($0.id) } }
+    /// As many as fit there. With more, the ones around the tab you are on.
+    private var room: Int { Updates.shared.available == nil ? 3 : 1 }
+    private var first: Int { (addOns.firstIndex(of: model.tab) ?? 0) / room * room }
+    private var added: [IslandTab] { addOns.count > room ? Array(addOns[first..<min(addOns.count, first + room)]) : addOns }
+
+    private func bar(_ list: [IslandTab]) -> some View {
+        HStack(spacing: 2) {
+            ForEach(list) { tab in
+                Button { model.tab = tab } label: {
+                    Image(systemName: tab.icon).font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(model.tab == tab ? .white : .white.opacity(0.5))
+                        .frame(width: 30, height: 23)
+                        .background { if model.tab == tab { Capsule().fill(.white.opacity(0.18)).matchedGeometryEffect(id: "tab", in: tabs) } }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain).hint(tab.title).accessibilityLabel(tab.title)
+                .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
+            }
+        }
+        .disabled(model.isEditingHome).opacity(model.isEditingHome ? 0.3 : 1)
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: model.tab)
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 2) {
-                ForEach(IslandTab.allCases) { tab in
-                    Button { model.tab = tab } label: {
-                        Image(systemName: tab.icon).font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(model.tab == tab ? .white : .white.opacity(0.5))
-                            .frame(width: 30, height: 23)
-                            .background { if model.tab == tab { Capsule().fill(.white.opacity(0.18)).matchedGeometryEffect(id: "tab", in: tabs) } }
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).hint(tab.title).accessibilityLabel(tab.title)
-                    .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
-                }
-            }
-            .disabled(model.isEditingHome).opacity(model.isEditingHome ? 0.3 : 1)
-            .animation(.spring(response: 0.32, dampingFraction: 0.82), value: model.tab)
-            .padding(.leading, 14)
-            Spacer(minLength: model.notch.width)
+            bar(IslandTab.own).padding(.leading, 14).frame(width: (IslandModel.openWidth - model.notch.width) / 2, alignment: .leading)
+            Color.clear.frame(width: model.notch.width)
+            // What people added is on the other side of the notch.
+            bar(added).padding(.leading, 8)
+            if addOns.count > room { IconButton(icon: "chevron.right", label: "More add-ons", size: 10, box: 22, tint: .white.opacity(0.5), hasHint: true) { model.tab = addOns[(first + room) % addOns.count] }.disabled(model.isEditingHome) }
+            Spacer(minLength: 0)
             if model.tab == .home {
                 IconButton(icon: model.isEditingHome ? "checkmark" : "square.grid.2x2.fill", label: model.isEditingHome ? "Done" : "Edit widgets", box: 24,
                            tint: model.isEditingHome ? .green : .white.opacity(0.6), hasHint: !model.isEditingHome) { model.isEditingHome.toggle() }

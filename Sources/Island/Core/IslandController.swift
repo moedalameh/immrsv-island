@@ -84,10 +84,8 @@ final class IslandController {
     private var hitRect: CGRect {
         let s = model.size
         let slack: CGFloat = model.phase == .open ? 12 : 0
-        // The strip a holiday adds to the closed island lies over the window below: there the pointer belongs to that window.
-        let height = s.height - (model.phase == .closed && model.showsWorld ? HolidayWorld.drop : 0)
-        return CGRect(x: notchMidX - s.width / 2 - slack, y: screenTop - height - slack,
-                      width: s.width + 2 * slack, height: height + slack + 10)
+        return CGRect(x: notchMidX - s.width / 2 - slack, y: screenTop - s.height - slack,
+                      width: s.width + 2 * slack, height: s.height + slack + 10)
     }
 
     // MARK: Pointer

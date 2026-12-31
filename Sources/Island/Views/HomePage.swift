@@ -3,8 +3,19 @@
 import SwiftUI
 
 /// What can be on the Home page. Each fills the space it gets, half a column or a whole one, and can be expanded or collapsed there.
-enum HomeWidget: String, CaseIterable, Identifiable {
+enum HomeWidget: Hashable, Identifiable, RawRepresentable {
     case media, mac, pet, network, timer, agents, usage, clock, clipboard, devices
+    /// One that a person added (`AddOns`), by its folder's name. It keeps its place on Home while the add-on is off.
+    case addOn(String)
+    static let own: [HomeWidget] = [.media, .mac, .pet, .network, .timer, .agents, .usage, .clock, .clipboard, .devices]
+    @MainActor static var all: [HomeWidget] { own + AddOns.shared.widgets.map { .addOn($0.id) } }
+    /// As it is saved.
+    var rawValue: String { if case .addOn(let id) = self { "addon." + id } else { "\(self)" } }
+    init?(rawValue: String) {
+        if rawValue.hasPrefix("addon.") { self = .addOn(String(rawValue.dropFirst(6))); return }
+        guard let w = Self.own.first(where: { $0.rawValue == rawValue }) else { return nil }
+        self = w
+    }
     var id: String { rawValue }
     static let standard: [HomeWidget] = [.media, .network, .timer]
 
@@ -22,6 +33,7 @@ enum HomeWidget: String, CaseIterable, Identifiable {
         case .clock: "Clock"
         case .clipboard: "Last copied"
         case .devices: "Devices and storage"
+        case .addOn(let id): AddOns.shared.find(id)?.name ?? id
         }
     }
     @MainActor var icon: String {
@@ -36,6 +48,7 @@ enum HomeWidget: String, CaseIterable, Identifiable {
         case .clock: "clock.fill"
         case .clipboard: "doc.on.clipboard.fill"
         case .devices: "externaldrive.connected.to.line.below.fill"
+        case .addOn(let id): AddOns.shared.find(id)?.icon ?? "puzzlepiece.extension.fill"
         }
     }
 }
@@ -94,7 +107,7 @@ struct HomeBoard: View {
             } else if layout.all.isEmpty {
                 EmptyState(icon: "square.grid.2x2", title: "Nothing here yet", detail: "Use the grid button at the top right to add widgets.")
             }
-            ForEach(HomeWidget.allCases.filter { layout.contains($0) || drag?.widget == $0 }) { tile($0, layout) }
+            ForEach((HomeWidget.own + layout.all.filter { !HomeWidget.own.contains($0) } + [drag?.widget].compactMap { $0 }.filter { !HomeWidget.own.contains($0) && !layout.contains($0) }).filter { layout.contains($0) || drag?.widget == $0 }) { tile($0, layout) }
         }
     }
 
@@ -206,7 +219,7 @@ struct HomeBoard: View {
     }
 
     private var options: some View {
-        ForEach(HomeWidget.allCases.filter { !model.settings.home.contains($0) }) { option($0) }
+        ForEach(HomeWidget.all.filter { !model.settings.home.contains($0) }) { option($0) }
     }
 
     /// One widget you can add, alone in its container. All containers are the same size, whatever is in them.

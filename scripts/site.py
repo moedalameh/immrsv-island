@@ -36,7 +36,7 @@ STATES = [
   ("c01-leo", "Leo", "All is well."), ("c02-putchy", "Putchy", "All is well."), ("c03-walk", "A walk", "Behind the camera."), ("c04-sleep", "Asleep", "At night, or when tired."), ("c05-eat", "Eating", "You fed it."), ("c06-ball", "Playing", "You played with it."), ("c07-groom", "Grooming", "By itself."), ("c08-stretch", "Stretching", "After a nap."), ("c09-cheer", "Cheering", "After news."), ("c10-music", "Dancing", "Music is playing."), ("c11-waits", "Waving", "An agent waits."), ("c12-speeds", "Sharing", "Next to network use."),
   ("c13-hungry", "Hungry", "Food below 40%."), ("c14-bored", "Bored", "Fun below 40%."), ("c15-sleepy", "Sleepy", "Energy below 40%."), ("c16-sad", "Sad", "Nearly everything ran out."), ("c17-urgent", "Urgent", "Below 25%."), ("c18-saving", "Saving power", "The Mac is short on something."),
   ("g01-happy", "At home, happy", "Fed, played with, rested."), ("g02-content", "Content", "Nothing to complain about."), ("g03-hungry", "Hungry", "The right button lights up."), ("g04-bored", "Bored", "Wants to play."), ("g05-sleepy", "Sleepy", "Wants to go to bed."), ("g06-sad", "Sad", "Left alone too long."), ("g07-refuses", "Saying no", "And why.")]),
- ("holidays", "Holidays", "A little world under the notch, all day long.", [
+ ("holidays", "Holidays", "A little world beside the notch, all day long.", [
   ("m01-newYear", "New Year", "31 December and 1 January."), ("m02-valentine", "Valentine's Day", "14 February."), ("m03-ramadan", "Ramadan", "The whole month."), ("m04-eidFitr", "Eid al-Fitr", "3 days."), ("m05-easter", "Easter", "Friday to Monday."), ("m06-orthodoxEaster", "Orthodox Easter", "Friday to Monday."), ("m07-eidAdha", "Eid al-Adha", "4 days."), ("m08-halloween", "Halloween", "31 October."), ("m09-christmas", "Christmas", "24 to 26 December."),
   ("m20-speeds", "With network use", "They keep their place."), ("m21-music", "With music", "Both sides in use."), ("m22-agent", "With an agent", "The border is the agent's."), ("m23-pet", "With a pet", "Among the pumpkins."), ("m24-alert", "With a pop-up", "It grows with it."), ("m09-christmas-open", "Open", "Along the lower edge.")]),
  ("home", "Home", "The widgets change with what is going on.", [
@@ -44,9 +44,12 @@ STATES = [
   ("f02-empty", "No widgets", "You removed them all."), ("f03-off", "Turned off", "For what you have not allowed."), ("f04-nothing", "Nothing playing", "Next to Mac status."), ("f05-strain", "Under strain", "Nearly everything is used up."), ("f06-loading", "Loading", "The first moment."), ("f07-paused", "Timer paused", "Next to the clock."), ("f08-nopet", "No pet yet", "Next to agents.")]),
  ("pages", "Other pages", "Clipboard, shelf, network and dev servers.", [
   ("i01-list", "Clipboard", "Text, link, colour, image."), ("i02-empty", "Clipboard, empty", ""), ("i03-off", "Clipboard, off", ""), ("j03-files", "Shelf", "Drag them out again, or AirDrop them."), ("j01-empty", "Shelf, empty", ""), ("j02-drop", "Dragging a file over it", ""),
-  ("k01-network", "Internet speed", "Your line, your Mac and your apps."), ("k03-testing", "Testing", ""), ("k02-offline", "Offline", ""), ("k04-noanswer", "No answer", "The last numbers stay."), ("k05-loading", "Loading", ""), ("l01-servers", "Dev servers", "Stopping one asks first."), ("l02-none", "None running", ""), ("l03-loading", "Loading", ""), ("l04-off", "Turned off", "")]),
+  ("k01-network", "Internet speed", "Your line, your Mac and your apps."), ("k03-testing", "Testing", ""), ("k02-offline", "Offline", ""), ("k04-noanswer", "No answer", "The last numbers stay."), ("k05-loading", "Loading", ""), ("l01-servers", "Dev servers", "Stopping one asks first."), ("l02-none", "None running", ""), ("l03-loading", "Loading", ""), ("l04-off", "Turned off", ""), ("l04-addon", "An add-on", "An add-on, here one that counts glasses of water.")]),
 ]
 NAMES = {f: t for _, _, _, l in STATES for f, t, _ in l}
+
+# When its picture was taken, in seconds. A recording starts there, so that it goes on from what you see.
+AT = {"a01-charging": 1.6, "a03-low": 1.6, "a04-offline": 1.6, "a06-airpodspro": 1.07, "a16-done": 1.8, "b11-waiting": 1.37, "c03-walk": 1.23, "c10-music": 1.5, "c13-hungry": 1.5, "c14-bored": 2, "c15-sleepy": 1.93, "m01-newYear": 5.2, "m02-valentine": 5.2, "m03-ramadan": 5.2, "m04-eidFitr": 5.2, "m05-easter": 5.2, "m06-orthodoxEaster": 5.2, "m07-eidAdha": 5.2, "m08-halloween": 5.2, "m09-christmas": 5.2, "n01-mouse": 1.07, "n03-drive": 1.13, "n07-volume": 1.73, "n09-mic": 1.13, "n10-camera": 1.17, "n11-storage": 1.6, "n12-hot": 1.6, "n16-vpn": 1.1, "o01-claude": 2.37, "o02-codex": 2.4, "o03-gemini": 2.4, "o04-cursor": 3.37, "o05-copilot": 2.47, "z1-tour": 2.07}
 
 def size(f):
     """Width and height of a WebP picture, from its header."""
@@ -59,7 +62,7 @@ def pic(f, title=None, still=False):
     """A recording where there is one. It plays while you can see it, or, on the page with all of them, while you point at it."""
     (w, h), t = size(f), html.escape(title or NAMES.get(f, f), quote=True)
     if (DOCS / "m" / (f + ".mp4")).exists():
-        return f'<video class="clip" src="m/{f}.mp4" poster="m/{f}.webp" width="{w}" height="{h}" muted loop playsinline preload="none" tabindex="0" aria-label="{t}"{" data-still" if still else ""}></video>'
+        return f'<video class="clip" src="m/{f}.mp4" poster="m/{f}.webp" width="{w}" height="{h}" muted loop playsinline preload="none" tabindex="0" aria-label="{t}"{" data-still" if still else f' data-at="{AT[f]:g}"' if f in AT else ""}></video>'
     return f'<img src="m/{f}.webp" width="{w}" height="{h}" loading="lazy" alt="{t}">'
 
 def row(title, text, *files, more=""):
@@ -95,14 +98,14 @@ def follow(name, text): return f'<a class="next" href="{name}.html"><span>Next</
 # ---------------------------------------------------------------- Home
 def door(name, title, text, file): return f'<a class="door" href="{name}.html"><h2>{title}</h2><p>{text}</p>{pic(file)}</a>'
 page("index", "Island by IMMRSV", "A free app that puts your MacBook's notch to use. Made by IMMRSV.", f'''
-<div class="film"><video id="film" src="m/z1-tour.mp4" poster="m/z1-tour.webp" width="1520" height="780" muted loop playsinline preload="auto" tabindex="0" aria-label="The island opening from the notch and going through its pages"></video><canvas width="1520" height="780" aria-hidden="true"></canvas></div>
+<div class="film"><video id="film" src="m/z1-tour.mp4" poster="m/z1-tour.webp" width="1520" height="780" muted loop playsinline preload="auto" tabindex="0" data-at="{AT["z1-tour"]:g}" aria-label="The island opening from the notch and going through its pages"></video><canvas width="1520" height="780" aria-hidden="true"></canvas></div>
 <div class="hello"><h1>Island puts your MacBook's notch to use</h1><p>It shows what is going on, and opens when you point at it.</p>
 <div class="go"><a class="btn big" href="download.html">Download for Mac</a></div><small>Free, and open to read. For macOS 15.6 or later.</small></div>
 <div class="doors in">
 {door("agents", "Agents", "See who is working and who needs you.", "o01-claude")}
 {door("mac", "Your Mac", "From AirPods to a full disk.", "a06-airpodspro")}
 {door("pets", "Pets", "A cat and a dog that need you a little.", "c02-putchy")}
-{door("holidays", "Holidays", "A little world under the notch.", "m09-christmas")}
+{door("holidays", "Holidays", "A little world beside the notch.", "m09-christmas")}
 </div>
 <a class="inside in" href="inside.html"><h2>And there is more inside</h2><p>Music, a timer, your clipboard, a shelf for files.</p>{pic("f01-home")}</a>
 ''', home=True)
@@ -133,6 +136,7 @@ page("inside", "Inside Island", "Home with widgets, clipboard history, a shelf f
  + row("Shelf", "Drag a file to the notch, and pick it up again in another app.", "j03-files")
  + row("Network", "How fast your internet is, and which app is using it.", "k01-network")
  + row("Dev servers", "For developers: what is running on your Mac, one click from the browser.", "l01-servers")
+ + row("Your own", f"Something missing? Tell your AI agent, and it makes a tab or a widget for you. Updates never touch what you add. <a href=\"{REPO}#make-it-yours\">How add-ons work</a>", "l04-addon")
  + '''<section class="row"><div><h2>By hand</h2><p>The island never takes the keyboard from the app you are in.</p></div><dl class="keys">
 <div><dt>Open or close</dt><dd>⌃⌥N</dd></div><div><dt>Clipboard</dt><dd>⌃⌥V, then ⌃⌥1 to ⌃⌥9</dd></div><div><dt>Next page</dt><dd>Swipe with two fingers</dd></div><div><dt>Settings, Quit</dt><dd>Right-click the island</dd></div></dl></section>'''
  + follow("pets", "Leo and Putchy"))
@@ -146,7 +150,7 @@ page("pets", "Pets in Island", "Leo the cat and Putchy the dog live at your notc
 
 # ---------------------------------------------------------------- Holidays
 days = [("m01-newYear", "New Year", "Fireworks over the city, the hours left, and the new year on its own legs."), ("m02-valentine", "Valentine's Day", "Hearts in the air, a tandem, and Cupid."), ("m03-ramadan", "Ramadan", "Lanterns, a caravan, and the drummer before dawn. With the day of the month."), ("m04-eidFitr", "Eid al-Fitr", "A Ferris wheel, kites and balloons."), ("m05-easter", "Easter", "A bunny that hides eggs, a hen and her chicks."), ("m06-orthodoxEaster", "Orthodox Easter", "Candles, a white church, and red eggs that meet."), ("m07-eidAdha", "Eid al-Adha", "Sheep and camels in the dunes."), ("m08-halloween", "Halloween", "Ghosts, bats, and a witch on her broom."), ("m09-christmas", "Christmas", "Falling snow, a snowmobile, and Santa.")]
-page("holidays", "Holidays in Island", "On a holiday there is a little world under your notch, all day long.", head("A little world under the notch", "It is there all day, and now and then someone passes by. Pick the holidays that are yours.")
+page("holidays", "Holidays in Island", "On a holiday there is a little world beside your notch, all day long.", head("A little world beside the notch", "It is there all day, and now and then someone passes by. Pick the holidays that are yours.")
  + '<div class="days">' + "".join(f"<figure>{pic(f)}<figcaption><h2>{t}</h2><p>{w}</p></figcaption></figure>" for f, t, w in days) + "</div>"
  + '<p class="note">Ramadan and Eid follow the Umm al-Qura calendar, which can differ from your country by a day.</p>'
  + follow("download", "Get Island"))

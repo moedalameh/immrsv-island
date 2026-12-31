@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller = IslandController(model: model)
         SettingsWindow.model = model
         connectAlerts()
+        AddOns.shared.isSeen = { [weak model] a in model.map { $0.isShowing(.addOn(a.id)) || $0.isShowing(.home) && $0.settings.home.contains(.addOn(a.id)) } ?? false }
+        AddOns.shared.look()
         Settings.shared.applyRequestedLogin()
         // Once the menu bar and this window have settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak controller] in controller?.welcome() }
@@ -63,6 +65,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             m.post(.init(icon: waits ? "exclamationmark.bubble.fill" : "checkmark.circle.fill", tint: waits ? .orange : .green, title: a.title, value: a.detail, image: AgentIcon.images[a.kind],
                          style: .below, badge: waits ? "Needs you" : "Done", tab: .agents, agent: a, duration: waits ? 7 : 5, key: "agent", glows: true))
         }
+        AddOns.shared.post = { a, n in
+            m.post(.init(icon: n.icon ?? a.icon, tint: .addOn(n.tint) ?? .white, title: n.title, value: n.value, tab: a.tab == nil ? nil : .addOn(a.id), duration: n.seconds, key: "addon.\(a.id)", glows: n.glows))
+        }
         m.timer.onFinish = { [weak controller] in
             NSSound(named: "Glass")?.play()
             controller?.haptic()
@@ -76,11 +81,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for u in urls where u.scheme == "island" {
             let arg = u.pathComponents.dropFirst().first ?? ""
             switch u.host() {
-            case "open": controller.open(IslandTab(rawValue: arg), pinned: true)
+            case "open": controller.open(IslandTab(name: arg), pinned: true)
             case "edit": controller.open(.home, pinned: true); model.isEditingHome = Settings.shared.hasChosen
             case "close": controller.close()
             case "timer": if let m = Double(arg), m > 0, m <= 1440 { model.timer.start(minutes: m) }
             case "settings": SettingsWindow.show()
+            // Looks for new and changed ones, and shows them. Turning one on is up to the person.
+            case "add-ons": AddOns.shared.look(); if arg != "reload" { SettingsWindow.showAddOns() }
             case "holiday": if let h = Holiday(rawValue: arg) { model.preview(h) }
             default: break
             }

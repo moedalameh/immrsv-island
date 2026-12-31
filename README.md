@@ -49,7 +49,8 @@ On an M3 it uses 3 to 6% of one processor core and about 80 MB of memory, plus s
 - **Agents:** the border glows in the colour of the agent at work, and orange when one waits for you. See what Claude, Codex and Gemini are doing, in their apps or in a terminal, and how much of your Claude and Codex plan is used. Click one to go to its conversation: in its app, or in the terminal where it runs. Cursor, Copilot, OpenCode, Qwen Code and Amp show up while they are open in a terminal.
 - **Clipboard** history, a **shelf** for files, **internet speed**, and the **dev servers** running on your Mac.
 - A pet that gets hungry, bored and sleepy while you use your Mac, and grows closer to you over days of steady care.
-- **Holidays:** a little world under the notch, all day long: snow, a snowmobile and Santa at Christmas, fireworks on New Year. You pick which ones.
+- **Holidays:** a little world beside the notch, all day long: snow, a snowmobile and Santa at Christmas, fireworks on New Year. You pick which ones.
+- **Add-ons:** your own tabs, widgets and alerts, [safe from updates](#make-it-yours).
 
 | To | Do this |
 |---|---|
@@ -60,9 +61,17 @@ On an M3 it uses 3 to 6% of one processor core and about 80 MB of memory, plus s
 | Keep a file at hand | Drag it to the notch |
 | Settings, Quit | Right-click the island |
 
+## Make it yours
+
+Want something on the island that is not there? Add it as an **add-on**: a tab, a widget, an alert, a few words beside the notch, or all of them. Tell your AI agent what you want, or write it yourself in any language. Settings, Add-ons has the request to copy, and an example to start from.
+
+Add-ons live in their own folder, `~/Library/Application Support/Island/Add-ons`, outside the app and outside this code. **Updates never touch them.** They work in the downloaded app too, without building anything. The [guide](Resources/add-ons/AGENTS.md) has all the details.
+
+An add-on is a program and can do what any program on your Mac can. So each one is off until you turn it on: only do that with one you trust.
+
 ## Updates
 
-**Once a day, Island checks this repository for a newer version.** When there is one, an **Update** button appears next to the gear and in Settings, and the gear gets a red dot. Nothing is downloaded or installed until you press Update. Then Island downloads the finished app from the [newest release](https://github.com/moedalameh/immrsv-island/releases/latest), checks that it arrived whole, takes its place and starts again, in a few seconds. If something goes wrong, the version you had stays.
+**Once a day, Island checks this repository for a newer version.** When there is one, an **Update** button appears next to the gear and in Settings, and the gear gets a red dot. Nothing is downloaded or installed until you press Update. Then Island downloads the finished app from the [newest release](https://github.com/moedalameh/immrsv-island/releases/latest), checks that it arrived whole, takes its place and starts again, in a few seconds. If something goes wrong, the version you had stays. Settings, pets and [add-ons](#make-it-yours) stay as they are. If you built Island from code that you changed, it asks before it replaces that.
 
 The check asks GitHub for one small file, `Info.plist` of the newest release, which has its version number. It sends nothing about you or your Mac, but GitHub sees your IP address, as any website does. It starts after the welcome, which mentions it. Turn it off under Settings, General, or with `./setup.sh --set check-updates=off`.
 

@@ -11,7 +11,7 @@
 	<key>CFBundleShortVersionString</key><string>1.1</string>
 	<key>CFBundleVersion</key><string>2</string>
 	<!-- Shown to people who have an older version. A release with a higher CFBundleVersion is what offers the update. -->
-	<key>IslandNews</key><string>The border glows in the colour of the agent at work, every holiday has its own little world under the notch, you choose how much power Island may use, and there is more news about your Mac, from the volume to a full disk.</string>
+	<key>IslandNews</key><string>The border glows in the colour of the agent at work, every holiday has its own little world beside the notch, you can add your own tabs and widgets, you choose how much power Island may use, and there is more news about your Mac, from the volume to a full disk.</string>
 	<key>NSHumanReadableCopyright</key><string>© 2026 IMMRSV. Made by IMMRSV, https://moe-alameh.immrsv.app/</string>
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>LSUIElement</key><true/>

@@ -1,0 +1,9 @@
+{
+  "name": "Water",
+  "icon": "drop.fill",
+  "about": "Counts your glasses. An example to start from",
+  "run": "water.sh",
+  "every": 600,
+  "tab": { "height": 158 },
+  "widget": true
+}

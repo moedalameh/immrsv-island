@@ -14,6 +14,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --arch $ARCH --show-bin-path)/Island" "$APP/Contents/MacOS/Island"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns Resources/agents/* LICENSE BRAND.md "$APP/Contents/Resources/"
+cp -R Resources/add-ons "$APP/Contents/Resources/"
+# With changes of your own in the code, the Update button asks first: it would put the official app in place of yours.
+if scripts/is-changed.sh; then plutil -insert IslandChanged -bool true "$APP/Contents/Info.plist"; fi
 # Signed for this Mac only, which is all it needs here.
 ID=-
 if [ "${1:-}" = --certificate ]; then

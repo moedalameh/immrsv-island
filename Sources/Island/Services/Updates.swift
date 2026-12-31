@@ -83,6 +83,7 @@ final class Updates {
         guard FileManager.default.isWritableFile(atPath: Self.bundle.deletingLastPathComponent().path), !Self.bundle.path.contains("/AppTranslocation/"), !Self.bundle.path.hasPrefix("/Volumes/") else {
             NSWorkspace.shared.open(Self.page); return
         }
+        guard !Self.isChanged || Self.mayReplace(new) else { return }
         stage = .installing
         let at = Self.bundle, from = Self.zip
         Task {
@@ -93,6 +94,17 @@ final class Updates {
                 stage = .failed((error as? Failure)?.text ?? "The update could not be installed: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// This copy was built from code that someone changed (`scripts/is-changed.sh`). The update is the official Island, without that.
+    static let isChanged = Bundle.main.object(forInfoDictionaryKey: "IslandChanged") as? Bool ?? false
+    private static func mayReplace(_ new: Release) -> Bool {
+        let a = NSAlert()
+        a.messageText = "Your changes to Island's code are not in this update"
+        a.informativeText = "Island \(new.version) would replace the one you built. Your add-ons, settings and pets stay, and so does your copy of the code. To keep the changes, get the new code there and run ./setup.sh again, or move them to an add-on."
+        a.addButton(withTitle: "Keep Mine"); a.addButton(withTitle: "Replace It")
+        NSApp.activate()
+        return a.runModal() == .alertSecondButtonReturn
     }
 
     private struct Failure: Error { let text: String; init(_ t: String) { text = t } }

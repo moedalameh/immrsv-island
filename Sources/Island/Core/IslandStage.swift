@@ -94,7 +94,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
         clip.addSubview(alert); alert.frame = CGRect(x: -w / 2, y: 0, width: w, height: notch + IslandAlert.belowHeight)
         let ow = IslandModel.openWidth
         clip.addSubview(header); header.frame = CGRect(x: -ow / 2, y: 0, width: ow, height: notch)
-        for tab in IslandTab.allCases {
+        for tab in IslandTab.own {
             let s: Slot
             switch tab {
             case .home: s = Slot(PageFrame(tab: tab, extra: HomePage.galleryHeight) { HomePage(model: model) }.environment(\.islandOrigin, CGPoint(x: 0, y: notch)))
@@ -103,6 +103,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
             case .shelf: s = Slot(PageFrame(tab: tab) { ShelfPage(model: model) }.environment(\.islandOrigin, CGPoint(x: 0, y: notch)))
             case .network: s = Slot(PageFrame(tab: tab) { NetworkPage(model: model) }.environment(\.islandOrigin, CGPoint(x: 0, y: notch)))
             case .servers: s = Slot(PageFrame(tab: tab) { ServersPage(model: model) }.environment(\.islandOrigin, CGPoint(x: 0, y: notch)))
+            case .addOn: continue
             }
             pages[tab] = s
             clip.addSubview(s)
@@ -125,7 +126,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
         registerForDraggedTypes([.fileURL])
         apply(animated: false)
         observe()
-        applyLight(); observeLight(); observeAlert(); observeTheme()
+        applyLight(); observeLight(); observeAlert(); observeTheme(); observeAddOns()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -168,8 +169,24 @@ final class IslandStage: NSView, NSMenuItemValidation {
             world.show(model.showsWorld ? model.theme : nil, moves: Resources.shared.level == .full, rests: model.settings.powerUse != .normal, again: model.previews)
             // Words take the place of what is in the sky.
             let hasWords = model.theme?.hasWords == true
-            world.open(model.isLeftFree ? .free : .words, model.isRightFree ? (hasWords ? .words : .free) : model.isRightJustPet ? .taken : .words, at: (model.notch.width + model.side) / 2, isOpen: model.phase == .open)
+            world.open(model.isLeftFree ? .free : .words, model.isRightFree ? (hasWords ? .words : .free) : model.isRightJustPet ? .taken : .words, at: model.notch.width / 2 + 17, isOpen: model.phase == .open || model.alert?.style == .below)
         } onChange: { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.observeTheme() } } }
+    }
+
+    /// The tabs that people add come and go.
+    private func observeAddOns() {
+        let tabs = withObservationTracking { AddOns.shared.tabs } onChange: { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.observeAddOns() } } }
+        let now = Set(tabs.map { IslandTab.addOn($0.id) }), ow = IslandModel.openWidth, notch = model.notch.height
+        for t in pages.keys where !IslandTab.own.contains(t) && !now.contains(t) { pages.removeValue(forKey: t)?.removeFromSuperview() }
+        for a in tabs {
+            let t = IslandTab.addOn(a.id), s = pages[t] ?? Slot(PageFrame(tab: t) { AddOnPage(model: model, id: a.id) }.environment(\.islandOrigin, CGPoint(x: 0, y: notch)))
+            s.frame = CGRect(x: -ow / 2, y: notch, width: ow, height: t.contentHeight)
+            guard pages[t] == nil else { continue }
+            pages[t] = s
+            clip.addSubview(s, positioned: .below, relativeTo: welcome)
+            show(s, model.isShowing(t), false)
+        }
+        if case .addOn = model.tab, !now.contains(model.tab) { model.tab = .home }
     }
 
     private func applyLight() {
@@ -180,7 +197,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
         let open = model.phase == .open
         let size = model.size
         let new = Geometry(size: size,
-                           radius: open ? 32 : model.alert?.style == .below ? 18 : model.showsWorld ? 16 : Self.notchRadius,
+                           radius: open ? 32 : model.alert?.style == .below ? 18 : Self.notchRadius,
                            flare: open ? 2 * Self.flareUnit : Self.flareUnit,
                            shadow: open ? 0.5 : 0)
         let old = geometry
@@ -231,7 +248,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
 
         world.place(size.height, spring: animated ? (duration, bounce) : nil)
         // The pet stands on the holiday's ground.
-        let ground = model.showsWorld ? HolidayWorld.drop - 3 : 0, was = pet.frame.minY
+        let ground: CGFloat = model.showsWorld ? -3 : 0, was = pet.frame.minY
         if was != ground {
             pet.setFrameOrigin(CGPoint(x: pet.frame.minX, y: ground))
             if animated { pet.layer?.addAdditive("position", from: NSValue(point: CGPoint(x: 0, y: was - ground)), duration: duration, bounce: bounce) }
@@ -255,10 +272,10 @@ final class IslandStage: NSView, NSMenuItemValidation {
         controller.updateNumberKeys()
     }
 
-    /// What is beside the notch steps back while something flies past behind it.
+    /// What is written beside the notch steps back while something passes there.
     private func makeWay(for time: Double) {
         guard let l = wings.subviews.first?.layer else { return }
-        l.add(HolidayWorld.aside(time, to: 0.25), forKey: "makeWay")
+        l.add(HolidayWorld.aside(time, to: 0), forKey: "makeWay")
     }
 
     func petGaze() { for s in [pet] + (model.settings.home.contains(.pet) ? [pages[.home]!] : []) where s.isActive { s.firstPet?.gaze() } }

@@ -62,11 +62,14 @@ shortcuts:usesShortcuts shelf-on-drag:shelfOnDrag open-on-hover:openOnHover spee
 track-alerts:trackAlerts agents-by-notch:showAgents agent-alerts:agentAlerts edge-light:edgeLight pet-by-notch:petByNotch
 pet-reminders:petReminders check-speed:checksSpeed check-updates:checksUpdates trackpad-taps:haptics"
 WIDGETS="media mac pet network timer agents usage clock clipboard devices"
+ADDONS="$HOME/Library/Application Support/Island/Add-ons"
+widgets_added() { local f; for f in "$ADDONS"/*/addon.json; do [ -f "$f" ] && [ "$(plutil -extract widget raw "$f" 2>/dev/null)" = true ] && printf 'addon.%s ' "$(basename "$(dirname "$f")")"; done; }
 list_settings() {
   echo "on or off:"; for k in $KEYS; do echo "  ${k%%:*}"; done
   echo "pet=leo (a cat), putchy (a dog) or none"
   echo "power=automatic (does less when the Mac needs it), normal (everything stays on) or saving (always does less)"
-  echo "home=widgets from left to right, for example home=pet,network,timer. Choose from: $WIDGETS"
+  echo "home=widgets from left to right, for example home=pet,network,timer. Choose from: $WIDGETS $(widgets_added)"
+  echo "add-ons=the ones that are on, for example add-ons=water,weather, or none. Only on the person's word: an add-on is a program"
 }
 # Everything is checked before anything is written.
 set_all() {
@@ -82,8 +85,11 @@ set_all() {
              [ $pass = write ] && defaults write $ID pet -string "$v" ;;
         power) case "$v" in automatic|normal|saving) ;; *) echo "fail: power is automatic, normal or saving"; return 1 ;; esac
              [ $pass = write ] && defaults write $ID powerUse -string "$v" ;;
+        add-ons) run=(); for x in $(echo "$v" | tr ',' ' '); do [ "$x" = none ] && continue
+               [ -f "$ADDONS/$x/addon.json" ] || { echo "fail: there is no add-on called $x in $ADDONS"; return 1; }; run+=("$x"); done
+             [ $pass = write ] && defaults write $ID addOns -array ${run[@]+"${run[@]}"} ;;
         home) n=0; run=(); for x in $(echo "$v" | tr ',' ' '); do
-               case " $WIDGETS " in *" $x "*) run+=("$x"); case $x in media|mac|pet) n=$((n+2)) ;; *) n=$((n+1)) ;; esac ;; *) echo "fail: no widget is called $x. Choose from: $WIDGETS"; return 1 ;; esac; done
+               case " $WIDGETS $(widgets_added) " in *" $x "*) run+=("$x"); case $x in media|mac|pet) n=$((n+2)) ;; *) n=$((n+1)) ;; esac ;; *) echo "fail: no widget is called $x. Choose from: $WIDGETS"; return 1 ;; esac; done
              [ $n -ge 1 ] && [ $n -le 4 ] || { echo "fail: that does not fit. Home has 4 places; media, mac and pet take 2 each, the others 1"; return 1; }
              [ $pass = write ] && defaults write $ID homeWidgets -array "${run[@]}" ;;
         *) key=""; for x in $KEYS; do [ "${x%%:*}" = "$k" ] && key=${x#*:}; done
@@ -114,7 +120,7 @@ uninstall() {
   [ -d "$APP" ] || { echo "ok: Island is not installed"; return 0; }
   [ "$(id_of "$APP")" = $ID ] || { echo "fail: $APP is a different app with the same name. Nothing was removed."; return 1; }
   stop; rm -rf "$APP"
-  echo "ok: Island was removed. Settings and pets are kept, for if it comes back. To remove those too: defaults delete $ID"
+  echo "ok: Island was removed. Settings, pets and add-ons are kept, for if it comes back. To remove those too: defaults delete $ID"
 }
 
 case "${1:-}" in

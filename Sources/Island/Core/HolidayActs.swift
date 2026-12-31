@@ -40,7 +40,7 @@ extension Sketch {
     }
     /// The way through the sky: in from the left behind what is there, under the camera, and out again.
     private func fly(_ l: CALayer, for d: Double, at t: Double = 0, low: CGFloat = -8) {
-        let route = [(-far, -44), (-170, -38), (-112, -30), (0, low), (112, -29), (170, -38), (far, -46)] as [(CGFloat, CGFloat)]
+        let route = [(-far, -24), (-170, -20), (-112, -17), (0, low), (112, -17), (170, -20), (far, -24)] as [(CGFloat, CGFloat)]
         move(l, "position", route.map { at($0.0, $0.1) }, at: t, for: d, times: [0, 0.24, 0.33, 0.5, 0.67, 0.76, 1], smooth: true)
         move(l, "transform.rotation.z", [0.03, 0.12, 0.22, 0, -0.22, -0.12, -0.03], at: t, for: d, times: [0, 0.24, 0.33, 0.5, 0.67, 0.76, 1])
     }
@@ -125,16 +125,16 @@ extension Sketch {
         // Glitter where they have been, and presents that land in the snow.
         trail(0xFFDF8A, for: time, low: -8)
         for (x, t, hex) in [(-122, 3.0, 0x2F9E5B), (-52, 3.9, 0xE0453B), (118, 5.6, 0x4A8FE0)] as [(CGFloat, Double, UInt32)] {
-            let gift = group(x, -26); gift.opacity = 0; let b = -ground(x)
+            let gift = group(x, -15); gift.opacity = 0; let b = -ground(x)
             fill(box(-4.4, -8, 8.8, 8.4, 1), hex, gift); fill(box(-0.9, -8, 1.8, 8.4), 0xFFF1CF, gift); fill(oval(-2, -9.2, 3.8, 2.4), 0xFFF1CF, gift); fill(oval(2, -9.2, 3.8, 2.4), 0xFFF1CF, gift)
-            move(gift, "opacity", [0, 1], at: t, for: 0.1); move(gift, "position.y", [-26, b, b - 6, b, b - 2, b], at: t, for: 1.1, times: [0, 0.42, 0.62, 0.8, 0.9, 1], .into); move(gift, "transform.rotation.z", [-0.5, 0.1, -0.06, 0], at: t, for: 1.1)
+            move(gift, "opacity", [0, 1], at: t, for: 0.1); move(gift, "position.y", [-15, b, b - 5, b, b - 2, b], at: t, for: 1.1, times: [0, 0.42, 0.62, 0.8, 0.9, 1], .into); move(gift, "transform.rotation.z", [-0.5, 0.1, -0.06, 0], at: t, for: 1.1)
         }
         return time + 5
     }
     private func trail(_ hex: UInt32, for time: Double, low: CGFloat) {
         for i in 0..<26 {
             let k = CGFloat(i) / 25, x = -165 + k * 330, dip = 1 - abs(x) / 165
-            let s = fill(Shapes.star(.zero, .random(in: 1...2.2)), i % 3 == 0 ? 0xFFFFFF : hex, stage, glow: 1.5); s.position = P(x: x, y: -37 + (37 + low) * dip * dip * (3 - 2 * dip) + .random(in: -4...4)); s.opacity = 0
+            let s = fill(Shapes.star(.zero, .random(in: 1...2.2)), i % 3 == 0 ? 0xFFFFFF : hex, stage, glow: 1.5); s.position = P(x: x, y: -20 + (20 + low) * dip * dip * (3 - 2 * dip) + .random(in: -4...4)); s.opacity = 0
             move(s, "opacity", [0, 1, 0.4, 0], at: time * (0.27 + 0.5 * Double(k)), for: 1.8)
         }
     }
@@ -189,9 +189,8 @@ extension Sketch {
     func volley(_ n: Int) -> Double {
         let colors: [UInt32] = [0xFFD46B, 0x7CC7FF, 0xFF8A7A, 0xB8A5FF, 0x8FE0B0, 0xFF9DC2]
         for i in 0..<n {
-            // High beside the notch, low under it.
             let isLow = i % 4 == 3, side: CGFloat = i % 2 == 0 ? -1 : 1
-            burst(isLow ? .random(in: -70...70) : side * .random(in: 108...150), isLow ? -10 : .random(in: -38 ... -22), colors[i % 6], isLow ? 7 : .random(in: 10...14), at: 0.5 + Double(i) * 0.42)
+            burst(isLow ? .random(in: -70...70) : side * .random(in: 108...150), isLow ? -10 : .random(in: -23 ... -16), colors[i % 6], isLow ? 7 : .random(in: 8...11), at: 0.5 + Double(i) * 0.42)
         }
         return Double(n) * 0.42 + 2
     }
@@ -210,7 +209,7 @@ extension Sketch {
         let colors: [UInt32] = [0xFFD46B, 0xFFFFFF, 0x7CC7FF, 0xFF8A7A, 0xB8A5FF]
         for i in 0..<46 {
             let s = fill(i % 5 == 0 ? oval(0, 0, 2.4, 2.4) : box(-1, -1.6, 2, 3.2, 0.5), colors[i % 5], stage), x0 = i % 2 == 0 ? CGFloat(-104) : 124, x = x0 + .random(in: -52...44), t = pop + 0.35 + .random(in: 0...0.4), d = Double.random(in: 2.6...4.4)
-            s.position = P(x: x0, y: 6); move(s, "position", [at(x0, 6), at(x, .random(in: -46 ... -22)), at(x + .random(in: -8...8), 5)], at: t, for: d, times: [0, 0.16, 1], .out); move(s, "transform.rotation.z", [0, Double.random(in: -9...9)], at: t, for: d, .linear)
+            s.position = P(x: x0, y: 6); move(s, "position", [at(x0, 6), at(x, .random(in: -34 ... -16)), at(x + .random(in: -8...8), 5)], at: t, for: d, times: [0, 0.16, 1], .out); move(s, "transform.rotation.z", [0, Double.random(in: -9...9)], at: t, for: d, .linear)
         }
         move(g, "position.y", [y, 30], at: 6.4, for: 0.6, .into)
         return 7
@@ -222,7 +221,7 @@ extension Sketch {
         let hx: CGFloat = 126, hy: CGFloat = -26, hit = 3.7
         let heart = group(hx, hy), h = fill(Shapes.heart(CGRect(x: -10, y: -9.4, width: 20, height: 18.6)), 0xF0435E, heart, glow: 5); fill(oval(-4.4, -4.4, 4, 2.8), 0xFFB3C0, heart); _ = h
         pop(heart, at: 0.4); move(heart, "transform.scale", [1, 1.1, 1, 1.07, 1], at: 1, for: 1, repeats: 2.6)
-        let g = group(); move(g, "position", [at(-220, -50), at(-150, -34), at(-128, -24), at(-126, -27), at(-126, -24), at(-150, -34), at(-230, -56)], at: 0, for: 8, times: [0, 0.12, 0.22, 0.34, 0.6, 0.78, 1], smooth: true)
+        let g = group(); move(g, "position", [at(-220, -30), at(-150, -20), at(-128, -16), at(-126, -18), at(-126, -16), at(-150, -20), at(-230, -34)], at: 0, for: 8, times: [0, 0.12, 0.22, 0.34, 0.6, 0.78, 1], smooth: true)
         let b = group(in: g); move(b, "position.y", [0, -1.8, 0], at: 0, for: 1, repeats: 8)
         for (far, k) in [(true, 0.8), (false, 1.0)] as [(Bool, CGFloat)] { let w = group(-1.6, -3, in: b); fill(oval(-4.6 * k, -2.6, 9 * k, 4.4), far ? 0xD9D2E8 : 0xFFFFFF, w); fill(oval(-4 * k, 0, 6.6 * k, 3), far ? 0xD9D2E8 : 0xFFFFFF, w); move(w, "transform.rotation.z", [0.4, -0.5, 0.4], at: 0, for: 0.34, repeats: 24) }
         line([(-0.6, 3), (-3.6, 6), (-6, 5.4)], 0xF3C09C, 2.2, b); fill(oval(0, 0, 6, 7.6), 0xF3C09C, b); fill(path { p in p.addArc(center: P(x: -0.4, y: 2), radius: 3.6, startAngle: 0, endAngle: .pi, clockwise: false); p.closeSubpath() }, 0xFFFFFF, b)
@@ -230,9 +229,9 @@ extension Sketch {
         let bow = group(6, -1, in: b); line([(-5, 0), (0, 0)], 0xF3C09C, 1.9, bow); stroke(path { p in p.move(to: P(x: 0, y: -7)); p.addQuadCurve(to: P(x: 0, y: 7), control: P(x: 8, y: 0)) }, 0xE9BE5A, 1.6, bow)
         func string(_ x: CGFloat) -> CGPath { path { p in p.move(to: P(x: 0, y: -7)); p.addLine(to: P(x: x, y: 0)); p.addLine(to: P(x: 0, y: 7)) } }
         let s = stroke(string(0), 0xFFFFFF, 0.7, bow); move(s, "path", [string(0), string(-6), string(-6), string(1), string(0)], at: 2.0, for: 1.3, times: [0, 0.5, 0.88, 0.92, 1])
-        let shaft = group(-118, -26); shaft.opacity = 0; line([(-7, 0), (9, 0)], 0xFFF1DC, 1.2, shaft); let tip = fill(Shapes.heart(CGRect(x: -2.6, y: -2.6, width: 5.2, height: 5)), 0xFF7E93, group(10, 0, in: shaft)); tip.transform = CATransform3DMakeRotation(-.pi / 2, 0, 0, 1)
+        let shaft = group(-118, -18); shaft.opacity = 0; line([(-7, 0), (9, 0)], 0xFFF1DC, 1.2, shaft); let tip = fill(Shapes.heart(CGRect(x: -2.6, y: -2.6, width: 5.2, height: 5)), 0xFF7E93, group(10, 0, in: shaft)); tip.transform = CATransform3DMakeRotation(-.pi / 2, 0, 0, 1)
         for d in [-1, 1] as [CGFloat] { line([(-6, 0), (-8.4, d * 2.2)], 0xFF9DAE, 1.1, shaft) }
-        move(shaft, "opacity", [0, 1], at: 2.1, for: 0.2); move(shaft, "position", [at(-119, -26), at(-125, -26), at(-125, -26), at(0, -8), at(hx - 5, hy)], at: 2.1, for: hit - 2.1, times: [0, 0.4, 0.64, 0.82, 1], .linear); move(shaft, "transform.rotation.z", [0, 0, 0.2, 0, -0.2], at: 2.1, for: hit - 2.1, times: [0, 0.62, 0.68, 0.82, 0.95], .linear)
+        move(shaft, "opacity", [0, 1], at: 2.1, for: 0.2); move(shaft, "position", [at(-119, -18), at(-125, -18), at(-125, -18), at(0, -8), at(hx - 5, hy)], at: 2.1, for: hit - 2.1, times: [0, 0.4, 0.64, 0.82, 1], .linear); move(shaft, "transform.rotation.z", [0, 0, 0.2, 0, -0.2], at: 2.1, for: hit - 2.1, times: [0, 0.62, 0.68, 0.82, 0.95], .linear)
         move(heart, "transform.scale", [1, 1.45, 0], at: hit, for: 0.42, times: [0, 0.55, 1]); move(shaft, "opacity", [1, 0], at: hit + 0.1, for: 0.2)
         for i in 0..<22 {
             let k = CGFloat.random(in: 3.4...7), m = fill(Shapes.heart(CGRect(x: -k / 2, y: -k / 2, width: k, height: k * 0.93)), [0xF0435E, 0xFF9DAE, 0xFFC9D2][i % 3], stage), a = CGFloat(i) * 2 * .pi / 22, r = CGFloat.random(in: 14...34); m.position = P(x: hx, y: hy); m.opacity = 0
@@ -431,7 +430,7 @@ extension Sketch {
     }
     func bats() -> Double {
         for i in 0..<9 {
-            let g = group(-far, -30), s = CGFloat.random(in: 0.7...1.3), b = group(scale: s, in: g), t = Double(i) * 0.24, d = Double.random(in: 4.6...5.6), y = CGFloat.random(in: -40 ... -24)
+            let g = group(-far, -30), s = CGFloat.random(in: 0.7...1.3), b = group(scale: s, in: g), t = Double(i) * 0.24, d = Double.random(in: 4.6...5.6), y = CGFloat.random(in: -28 ... -16)
             for w in [-1, 1] as [CGFloat] { let k = group(in: b); fill(path { p in p.move(to: P(x: 0, y: -1.4)); p.addQuadCurve(to: P(x: w * 9, y: -3), control: P(x: w * 5, y: -6)); p.addQuadCurve(to: P(x: w * 6, y: 0.6), control: P(x: w * 6.6, y: -1.6)); p.addQuadCurve(to: P(x: 0, y: 2), control: P(x: w * 3, y: -0.4)); p.closeSubpath() }, 0x9A7FE0, k); move(k, "transform.scale.y", [1.3, 0.3, 1.3], at: 0, for: 0.3, repeats: 26) }
             fill(oval(0, 0, 3.4, 4.6), 0x7E63C4, b); for x in [-0.8, 0.8] as [CGFloat] { fill(oval(x, -1, 0.8, 0.8), 0xFFE58A, b) }
             move(g, "position", [at(-far, y), at(-130, y + 5), at(-60, -10), at(0, -7), at(60, -11), at(130, y + 4), at(far, y - 8)], at: t, for: d, smooth: true)

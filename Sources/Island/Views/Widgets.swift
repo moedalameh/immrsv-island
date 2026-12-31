@@ -38,6 +38,7 @@ struct WidgetView: View {
         case .clock: if isLarge { LargeClock(isShowing: isLive) } else { SmallClock(isShowing: isLive) }
         case .clipboard: if !model.settings.clipboardEnabled { off("Clipboard is off", "doc.on.clipboard.fill") } else if isLarge { LargeClip(model: model) } else { SmallClip(model: model) }
         case .devices: DevicesTile(model: model, isLarge: isLarge)
+        case .addOn(let id): AddOnTile(id: id, isLarge: isLarge)
         }
     }
 

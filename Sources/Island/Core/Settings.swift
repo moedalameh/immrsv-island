@@ -54,6 +54,8 @@ final class Settings {
     var checksSpeed: Bool { didSet { store.set(checksSpeed, forKey: "checksSpeed") } }
     /// Ask GitHub once a day whether there is a newer Island. On by default; the welcome, Settings and the README say so.
     var checksUpdates: Bool { didSet { store.set(checksUpdates, forKey: "checksUpdates") } }
+    /// The add-ons you turned on, by their folder.
+    var addOns: [String] { didSet { store.set(addOns, forKey: "addOns"); AddOns.shared.follow() } }
     /// You have been asked what Island may do.
     var hasChosen: Bool { didSet { store.set(hasChosen, forKey: "hasChosen") } }
     /// Island has shown who made it.
@@ -63,7 +65,7 @@ final class Settings {
     private init() {
         store.register(defaults: [
             // Never on without asking. tests/run.sh checks this.
-            "watchesAgents": false, "asksUsage": false, "clipboardEnabled": false, "showsMusic": false, "checksSpeed": false, "hasChosen": false,
+            "watchesAgents": false, "asksUsage": false, "clipboardEnabled": false, "showsMusic": false, "checksSpeed": false, "hasChosen": false, "addOns": [String](),
             "powerAlerts": true, "networkAlerts": true, "audioAlerts": true, "deviceAlerts": true, "volumeAlerts": true, "recordingAlerts": true, "healthAlerts": true, "languageAlerts": true, "usesShortcuts": true, "shelfOnDrag": true, "listsServers": true,
             "openOnHover": true, "showSpeeds": true, "useBits": false,
             "copyAlerts": true, "trackAlerts": true, "haptics": true, "showAgents": true, "agentAlerts": true,
@@ -97,6 +99,7 @@ final class Settings {
         savesBelow = store.integer(forKey: "savesBelow")
         checksSpeed = store.bool(forKey: "checksSpeed")
         checksUpdates = store.bool(forKey: "checksUpdates")
+        addOns = store.stringArray(forKey: "addOns") ?? []
         hasSeenIntro = store.bool(forKey: "hasSeenIntro")
         showAgents = store.bool(forKey: "showAgents")
         agentAlerts = store.bool(forKey: "agentAlerts")

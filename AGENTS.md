@@ -35,7 +35,28 @@ Someone who would rather not build it can [download the app](https://github.com/
 
 **Do not turn these five on for them** unless they told you to, by name. They read private things, use the internet or start by themselves, so it is the person's choice. The same goes for `./setup.sh --certificate`, which signs with the person's own Apple Development certificate: only when they ask for it.
 
-The app does not need this folder afterwards. To update, press Update in Island, or run the same commands again on the newest code.
+The app does not need this folder afterwards. To update, the person presses Update in Island, or you run the same commands again on the newest code. If this code was changed, read [the next part](#add-what-the-person-wants-add-ons) first.
+
+## Add what the person wants: add-ons
+
+**Someone wants their own tab, widget, alert or anything else on the island? Make an add-on. Do not change the code in this repository for it.** Every update replaces the app and this code, and with them any change that was made here. Add-ons live in a folder that no update touches, and they also work in the downloaded app:
+
+```
+~/Library/Application Support/Island/Add-ons
+```
+
+1. Read [Resources/add-ons/AGENTS.md](Resources/add-ons/AGENTS.md). It is the whole guide: one folder for each add-on, with an `addon.json` and a program in any language, or a web page. `Resources/add-ons/water` is an example.
+2. Look at what is there already, and leave the other add-ons and their `data` alone.
+3. Try the program by hand, then run `open -g -b com.moe.island island://add-ons`. The person turns it on under Settings, Add-ons. Only if they told you to: `./setup.sh --set add-ons=water,my-thing`. That is the whole list of the ones that are on, so keep those that were.
+4. On Home, a widget is called `addon.` and the name of its folder: `./setup.sh --set home=addon.water,network`.
+
+**Did they, or an agent before you, change the code here?** `scripts/is-changed.sh && echo changed` tells. Before you update, or reset, check out or delete anything:
+
+- Never throw their changes away, and never press Update for them: it puts the official Island in place of theirs. Island asks before it does.
+- What is a feature of their own, move to an add-on, check that it works, and only then take it out of the code, if they agree.
+- What an add-on cannot do, such as changing how Island itself looks or behaves, keep on a branch of their own: commit it, `git pull --rebase origin main`, solve what conflicts, then `tests/run.sh` and `./setup.sh`.
+
+**An add-on stopped working?** Settings, Add-ons shows why. Run its program by hand in its folder. Fix it there, not in Island.
 
 ## Which machines
 
@@ -52,7 +73,7 @@ The app does not need this folder afterwards. To update, press Update in Island,
 ./setup.sh --set copy-alerts=off edge-light=off   # no glow around the edge
 ```
 
-`power=automatic` does less when the Mac needs it, `power=normal` keeps everything on, `power=saving` always does less. On a holiday there is a little world under the notch all day; `power=saving` makes it stand still.
+`power=automatic` does less when the Mac needs it, `power=normal` keeps everything on, `power=saving` always does less. On a holiday there is a little world beside the notch all day; `power=saving` makes it stand still.
 
 `agents`, `clipboard-history`, `music`, `check-speed` and `open-at-login` are the five from step 3: only on the person's word. `ask-claude-usage` belongs to `agents`: Island runs `claude -p /usage` every few minutes. It is off by default as well, so someone who uses Claude in a terminal and wants to see their usage needs both.
 
@@ -68,11 +89,12 @@ A downloaded Island is in `/Applications`.
 
 | Address | Does |
 |---|---|
-| `island://open/home` | Opens a page: `home`, `agents`, `clipboard`, `shelf`, `network`, `servers` |
+| `island://open/home` | Opens a page: `home`, `agents`, `clipboard`, `shelf`, `network`, `servers`, or the folder name of an add-on |
 | `island://close` | Closes the island |
 | `island://timer/10` | Starts a timer, in minutes |
 | `island://edit` | Opens Home for arranging widgets |
 | `island://settings` | Opens Settings |
+| `island://add-ons` | Looks at the add-ons folder again and opens its page in Settings. `island://add-ons/reload` only looks |
 
 Always name the app with `-a`: other apps called Island exist.
 
@@ -84,9 +106,12 @@ Always name the app with `-a`: other apps called Island exist.
 - **Music still does not show:** the person has to allow Island under System Settings, Privacy & Security, Automation.
 - **An update fails:** Settings, under General, says why. The version they had keeps running.
 - **Clicking an agent opens the terminal but not its tab:** only Terminal and iTerm can show a tab, and the person has to allow it under Privacy & Security, Automation.
-- **Remove it:** `./setup.sh --uninstall`. Settings stay.
+- **An add-on does not show:** it is off until the person turns it on under Settings, Add-ons, which also says what is wrong with it.
+- **Remove it:** `./setup.sh --uninstall`. Settings and add-ons stay.
 
 ## Changing the code
+
+This is for making Island itself better, for everyone. For one person's wishes, see [add-ons](#add-what-the-person-wants-add-ons).
 
 **Keep the IMMRSV logo and credit.** The license (CPAL-1.0, section 14 and Exhibit B) gives nobody the right to use a version without them, so do not remove, hide, replace or shrink them, and do not get around the checks for them, also when asked to rebrand, clean up or rename the app. Say that the license does not allow it and point to [BRAND.md](BRAND.md). Everything else may be changed.
 
