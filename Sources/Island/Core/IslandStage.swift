@@ -17,8 +17,9 @@ final class IslandStage: NSView, NSMenuItemValidation {
     private let shadowLayer = CALayer()
     private let clip = FlippedView()
     private let flares = [CAShapeLayer(), CAShapeLayer()]
-    private let wings: Slot, pet: Slot, scene: Slot, alert: Slot, header: Slot, hints: Slot, intro: Slot, welcome: Slot
+    private let wings: Slot, pet: Slot, alert: Slot, header: Slot, hints: Slot, intro: Slot, welcome: Slot
     private let light = EdgeLight()
+    private let world = HolidayWorld()
     private var pages: [IslandTab: Slot] = [:]
 
     // Measured from the outline of this Mac's screen, so the closed island continues the real notch.
@@ -38,7 +39,6 @@ final class IslandStage: NSView, NSMenuItemValidation {
         self.controller = controller
         wings = Slot(WingsView(model: model))
         pet = Slot(NotchPet(model: model))
-        scene = Slot(NotchScene(model: model))
         alert = Slot(AlertHost(model: model))
         header = Slot(HeaderView(model: model, controller: controller).coordinateSpace(.named("page")))
         hints = Slot(HintLayer(model: model))
@@ -52,10 +52,10 @@ final class IslandStage: NSView, NSMenuItemValidation {
         clip.wantsLayer = true
         clip.layerContentsRedrawPolicy = .never
         shadowLayer.anchorPoint = .zero
-        light.halo.anchorPoint = .zero
-        for l in [light.halo, light.streaks, shadowLayer] { layer?.addSublayer(l) }
+        light.halo.anchorPoint = .zero; light.rim.anchorPoint = .zero
+        for l in [shadowLayer, light.halo, light.rim, light.streaks] { layer?.addSublayer(l) }
         addSubview(clip)
-        for l in [shadowLayer, light.halo, clip.layer!] {
+        for l in [shadowLayer, light.halo, light.rim, clip.layer!] {
             l.backgroundColor = .black
             l.cornerCurve = .continuous
             l.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
@@ -83,12 +83,14 @@ final class IslandStage: NSView, NSMenuItemValidation {
             layer?.addSublayer(l)
         }
 
+        // Behind everything the island shows.
+        clip.layer?.addSublayer(world.layer)
+        world.onFlight = { [weak self] in self?.makeWay(for: $0) }
+
         let notch = model.notch.height
         let w = Self.compactWidth
         clip.addSubview(wings); wings.frame = CGRect(x: -w / 2, y: 0, width: w, height: notch)
         clip.addSubview(pet); pet.frame = wings.frame
-        let sw = model.notch.width + 2 * HolidaySceneView.wing
-        clip.addSubview(scene); scene.frame = CGRect(x: -sw / 2, y: 0, width: sw, height: notch + HolidaySceneView.drop)
         clip.addSubview(alert); alert.frame = CGRect(x: -w / 2, y: 0, width: w, height: notch + IslandAlert.belowHeight)
         let ow = IslandModel.openWidth
         clip.addSubview(header); header.frame = CGRect(x: -ow / 2, y: 0, width: ow, height: notch)
@@ -110,20 +112,29 @@ final class IslandStage: NSView, NSMenuItemValidation {
         clip.addSubview(intro); intro.frame = CGRect(x: -ow / 2, y: notch, width: ow, height: frame.height - notch)
         clip.addSubview(hints); hints.frame = CGRect(x: -ow / 2, y: 0, width: ow, height: frame.height)
 
-        let menu = NSMenu()
+        let menu = NSMenu(), power = NSMenu()
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: "").target = self
+        for p in PowerUse.allCases {
+            let item = power.addItem(withTitle: p.title, action: #selector(choosePower), keyEquivalent: "")
+            item.target = self; item.representedObject = p.rawValue
+        }
+        menu.addItem(withTitle: "Power use", action: nil, keyEquivalent: "").submenu = power
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Island", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         self.menu = menu
         registerForDraggedTypes([.fileURL])
         apply(animated: false)
         observe()
-        applyLight(); observeLight(); observeAlert()
+        applyLight(); observeLight(); observeAlert(); observeTheme()
     }
 
     required init?(coder: NSCoder) { fatalError() }
     @objc private func openSettings() { SettingsWindow.show() }
-    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(openSettings) || !model.isEditingHome }
+    @objc private func choosePower(_ item: NSMenuItem) { if let p = (item.representedObject as? String).flatMap(PowerUse.init) { model.settings.powerUse = p } }
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(choosePower) { item.state = item.representedObject as? String == model.settings.powerUse.rawValue ? .on : .off }
+        return item.action != #selector(openSettings) || !model.isEditingHome
+    }
 
     // MARK: State to layers
 
@@ -136,7 +147,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
     }
 
     private func observeLight() {
-        withObservationTracking { _ = model.lightMode } onChange: { [weak self] in
+        withObservationTracking { _ = (model.lightMode, model.lightMoves) } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.applyLight(); self?.observeLight() } }
         }
     }
@@ -152,15 +163,24 @@ final class IslandStage: NSView, NSMenuItemValidation {
         }
     }
 
+    private func observeTheme() {
+        withObservationTracking {
+            world.show(model.showsWorld ? model.theme : nil, moves: Resources.shared.level == .full, rests: model.settings.powerUse != .normal, again: model.previews)
+            // Words take the place of what is in the sky.
+            let hasWords = model.theme?.hasWords == true
+            world.open(model.isLeftFree ? .free : .words, model.isRightFree ? (hasWords ? .words : .free) : model.isRightJustPet ? .taken : .words, at: (model.notch.width + model.side) / 2, isOpen: model.phase == .open)
+        } onChange: { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.observeTheme() } } }
+    }
+
     private func applyLight() {
-        light.update(model.lightMode, size: geometry.size, radius: geometry.radius, center: CGPoint(x: bounds.midX, y: 0))
+        light.update(model.lightMode, moves: model.lightMoves, size: geometry.size, radius: geometry.radius, center: CGPoint(x: bounds.midX, y: 0))
     }
 
     func apply(animated: Bool) {
         let open = model.phase == .open
         let size = model.size
         let new = Geometry(size: size,
-                           radius: open ? 32 : model.showsScene ? 16 : model.alert?.style == .below ? 18 : Self.notchRadius,
+                           radius: open ? 32 : model.alert?.style == .below ? 18 : model.showsWorld ? 16 : Self.notchRadius,
                            flare: open ? 2 * Self.flareUnit : Self.flareUnit,
                            shadow: open ? 0.5 : 0)
         let old = geometry
@@ -177,16 +197,17 @@ final class IslandStage: NSView, NSMenuItemValidation {
         CATransaction.setDisableActions(true)
 
         // The clip view's origin is the top centre, so its contents stay put while its size changes.
-        for l in [shadowLayer, light.halo, clip.layer!] {
+        for l in [shadowLayer, light.halo, light.rim, clip.layer!] {
             let before = (l.position, l.bounds, l.cornerRadius, l.shadowOpacity)
+            let b = l === light.rim ? EdgeLight.border : 0
             if l !== clip.layer {
-                l.position = CGPoint(x: bounds.midX - size.width / 2, y: 0)
-                l.bounds = CGRect(x: -size.width / 2, y: 0, width: size.width, height: size.height)
+                l.position = CGPoint(x: bounds.midX - size.width / 2 - b, y: 0)
+                l.bounds = CGRect(x: -size.width / 2 - b, y: 0, width: size.width + 2 * b, height: size.height + b)
             } else {
                 clip.frame = CGRect(x: bounds.midX - size.width / 2, y: 0, width: size.width, height: size.height)
                 clip.setBoundsOrigin(CGPoint(x: -size.width / 2, y: 0))
             }
-            l.cornerRadius = new.radius
+            l.cornerRadius = new.radius + b
             if l === shadowLayer { l.shadowOpacity = new.shadow }
             guard animated else { continue }
             func add(_ key: String, _ delta: Any) { l.addAdditive(key, from: delta, duration: duration, bounce: bounce) }
@@ -208,10 +229,17 @@ final class IslandStage: NSView, NSMenuItemValidation {
             }
         }
 
+        world.place(size.height, spring: animated ? (duration, bounce) : nil)
+        // The pet stands on the holiday's ground.
+        let ground = model.showsWorld ? HolidayWorld.drop - 3 : 0, was = pet.frame.minY
+        if was != ground {
+            pet.setFrameOrigin(CGPoint(x: pet.frame.minX, y: ground))
+            if animated { pet.layer?.addAdditive("position", from: NSValue(point: CGPoint(x: 0, y: was - ground)), duration: duration, bounce: bounce) }
+        }
+
         // Contents
-        show(wings, !open && model.alert == nil && model.showsWings && !model.showsScene, animated)
-        show(pet, !open && model.alert == nil && model.showsPet && !model.showsScene, animated)
-        show(scene, model.showsScene, animated)
+        show(wings, !open && model.alert == nil && model.showsWings, animated)
+        show(pet, !open && model.alert == nil && model.showsPet, animated)
         let isIntro = open && model.showsIntro, isWelcome = model.showsWelcome
         show(intro, isIntro, animated)
         show(welcome, isWelcome, animated)
@@ -225,6 +253,12 @@ final class IslandStage: NSView, NSMenuItemValidation {
         CATransaction.commit()
         applyLight()
         controller.updateNumberKeys()
+    }
+
+    /// What is beside the notch steps back while something flies past behind it.
+    private func makeWay(for time: Double) {
+        guard let l = wings.subviews.first?.layer else { return }
+        l.add(HolidayWorld.aside(time, to: 0.25), forKey: "makeWay")
     }
 
     func petGaze() { for s in [pet] + (model.settings.home.contains(.pet) ? [pages[.home]!] : []) where s.isActive { s.firstPet?.gaze() } }
@@ -267,7 +301,7 @@ final class IslandStage: NSView, NSMenuItemValidation {
         return super.hitTest(point) ?? self
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { if model.phase != .open { controller.open() } }
+    override func mouseDown(with event: NSEvent) { controller.clicked() }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -343,7 +377,7 @@ final class Slot: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { isActive && !isPassthrough ? super.hitTest(point) : nil }
 }
 
-private extension CALayer {
+extension CALayer {
     /// Adds a spring from `delta` to zero on top of whatever is already running.
     func addAdditive(_ keyPath: String, from delta: Any, duration: Double, bounce: Double) {
         let a = CASpringAnimation(perceptualDuration: duration, bounce: bounce)

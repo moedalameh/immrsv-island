@@ -104,7 +104,7 @@ struct MeasuredSpeed: View {
 }
 
 extension CAAnimation {
-    /// For small, slow movements: fewer frames look the same at this size and let the display rest.
+    /// For small, slow movements: fewer frames look the same at this size. A 60 Hz display ignores it, so what never pauses moves in steps instead (Sketch.loop).
     func calm() { preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 20) }
 }
 
@@ -137,12 +137,17 @@ struct Equalizer: NSViewRepresentable {
                 if moves, b.animation(forKey: "eq") == nil {
                     let a = CAKeyframeAnimation(keyPath: "transform.scale.y")
                     let levels: [[CGFloat]] = [[0.35, 0.9, 0.5, 1, 0.35], [0.8, 0.4, 1, 0.55, 0.8], [0.5, 1, 0.35, 0.8, 0.5], [0.9, 0.45, 0.75, 0.3, 0.9]]
-                    a.values = levels[i]
-                    a.duration = [1.05, 0.9, 1.2, 0.98][i]
+                    // In steps, like a holiday's scenery (Sketch.loop): music plays for hours.
+                    let n = [16, 14, 18, 15][i], v = levels[i]
+                    a.values = (0..<n).map { step -> CGFloat in
+                        let x = CGFloat(step * 4) / CGFloat(n), k = Int(x), u = x - CGFloat(k)
+                        return v[k] + (v[k + 1] - v[k]) * u * u * (3 - 2 * u)
+                    }
+                    a.duration = Double(n) / Sketch.rate
+                    a.beginTime = 1
                     a.repeatCount = .infinity
-                    a.calculationMode = .cubic
+                    a.calculationMode = .discrete
                     a.isRemovedOnCompletion = false
-                    a.calm()
                     b.add(a, forKey: "eq")
                 } else if !moves { b.removeAnimation(forKey: "eq") }
                 b.transform = CATransform3DMakeScale(1, playing ? [0.5, 0.9, 0.65, 0.4][i] : 0.25, 1)

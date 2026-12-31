@@ -27,16 +27,20 @@ struct WingsView: View {
         if model.media.isPlaying {
             HStack(spacing: 8) {
                 Artwork(image: model.media.artwork, side: 21, radius: 5.5, isLoading: model.media.isLoadingArtwork)
-                Equalizer(isPlaying: true, color: model.media.accent).frame(width: 16, height: 13)
+                if !isSpread { bars }
             }
         } else if model.timer.isActive {
-            TimerCompact(timer: model.timer)
+            TimerCompact(timer: model.timer, part: isSpread ? .ring : .all)
         } else if model.showsAgents {
             AgentsCompact(agents: model.agents, showsState: model.showsPet)
         } else if model.settings.showSpeeds {
-            if model.showsPet { bothSpeeds } else { speed(\.down, "arrow.down", .down) }
+            if model.showsPet || model.theme != nil { bothSpeeds } else { speed(\.down, "arrow.down", .down) }
         }
     }
+
+    /// A song or a timer that has the notch to itself uses both sides of it.
+    private var isSpread: Bool { model.media.isPlaying != model.timer.isActive && !model.showsAgents && !model.showsPet && !model.settings.showSpeeds && model.theme == nil }
+    private var bars: some View { Equalizer(isPlaying: true, color: model.media.accent).frame(width: 16, height: 13) }
 
     private var bothSpeeds: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -54,9 +58,13 @@ struct WingsView: View {
             AgentsCompact(agents: model.agents)
         } else if model.showsAgents {
             AgentsTime(agents: model.agents)
-        } else if model.hasActivity {
+        } else if isSpread {
+            if model.media.isPlaying { bars } else { TimerCompact(timer: model.timer, part: .time) }
+        } else if model.settings.showSpeeds, model.hasActivity {
             bothSpeeds
-        } else {
+        } else if let h = model.theme {
+            if h.hasWords { HolidayWords(holiday: h) }
+        } else if model.settings.showSpeeds {
             speed(\.up, "arrow.up", .up)
         }
     }
@@ -77,30 +85,27 @@ struct NotchPet: View {
     var body: some View {
         if let kind = model.settings.pet {
             PetScene(kind: kind, place: .notch(width: model.notch.width, side: model.side, bothSides: model.petHasBothSides), mood: model.petMood, command: model.petCommand,
-                     isActive: model.showsPet && model.phase != .open && model.alert == nil && !model.showsScene, isCalm: Resources.shared.level > .full, mind: .shared)
+                     isActive: model.showsPet && model.phase != .open && model.alert == nil, isCalm: Resources.shared.level > .full, mind: .shared)
         }
     }
 }
 
-/// A holiday scene, across the whole strip.
-struct NotchScene: NSViewRepresentable {
-    let model: IslandModel
-    func makeNSView(context: Context) -> HolidaySceneView { HolidaySceneView() }
-    func updateNSView(_ v: HolidaySceneView, context: Context) { v.play(model.showsScene ? model.scene : nil, notch: model.notch) }
-}
-
 struct TimerCompact: View {
+    enum Part { case all, ring, time }
     let timer: TimerModel
+    var part = Part.all
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { c in
             let left = timer.left(at: c.date)
             HStack(spacing: 5) {
-                Ring(value: left / max(timer.total, 1), tint: .orange, width: 2.5).frame(width: 13, height: 13)
-                Text(Format.clock(left.rounded(.up))).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(.orange).opacity(timer.isPaused ? 0.5 : 1)
+                if part != .time { Ring(value: left / max(timer.total, 1), tint: .orange, width: 2.5).frame(width: 13, height: 13) }
+                if part != .ring {
+                    Text(Format.clock(left.rounded(.up))).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(.orange).opacity(timer.isPaused ? 0.5 : 1)
+                }
             }
             // The ring's line goes past its frame.
-            .padding(.leading, 2.5)
+            .padding(.leading, part == .time ? 0 : 2.5)
         }
     }
 }
@@ -126,11 +131,14 @@ struct AlertView: View {
             HStack(spacing: 0) {
                 HStack(spacing: 7) {
                     glyph
-                    Text(alert.title).lineLimit(1)
+                    Text(alert.title).lineLimit(1).minimumScaleFactor(0.85)
                 }
                 .padding(.horizontal, 10).frame(width: alert.wing)
                 Color.clear.frame(width: model.notch.width)
-                Text(alert.value).foregroundStyle(alert.tint).lineLimit(1).monospacedDigit()
+                Group {
+                    if let level = alert.level { Meter(value: level, tint: alert.tint).frame(height: 5).padding(.horizontal, 4).accessibilityLabel(alert.value) }
+                    else { Text(alert.value).foregroundStyle(alert.tint).lineLimit(1).monospacedDigit() }
+                }
                 .padding(.horizontal, 10).frame(width: alert.wing)
             }
             .font(.system(size: 12, weight: .semibold)).frame(height: model.notch.height)
@@ -223,7 +231,9 @@ struct HeaderView: View {
                            tint: model.isEditingHome ? .green : .white.opacity(0.6), hasHint: !model.isEditingHome) { model.isEditingHome.toggle() }
                     .padding(.trailing, 4).transition(.opacity)
             }
+            UpdateButton().disabled(model.isEditingHome).opacity(model.isEditingHome ? 0.3 : 1).padding(.trailing, 4)
             IconButton(icon: "gearshape.fill", label: "Settings", box: 24, tint: .white.opacity(0.6)) { controller.close(); SettingsWindow.show() }
+                .overlay(alignment: .topTrailing) { UpdateDot().padding(1.5).background(.black, in: .circle).offset(x: 0.5, y: -0.5).allowsHitTesting(false) }
                 .disabled(model.isEditingHome).opacity(model.isEditingHome ? 0.3 : 1)
                 .padding(.trailing, 14)
         }

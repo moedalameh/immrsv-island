@@ -24,6 +24,10 @@ check(old?.current.windows.first?.used == nil, "says nothing about a window that
 let dir = FileManager.default.temporaryDirectory.appending(path: "island-agents-\(getpid())").resolvingSymlinksInPath()
 try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 let mine = CommandLine.arguments[0]
+if CommandLine.arguments.count > 2 {
+    let p = Process(); p.executableURL = URL(filePath: CommandLine.arguments[2]); p.arguments = ["wait"]
+    try! p.run(); print(p.processIdentifier); fflush(stdout); sleep(20); exit(0)
+}
 if CommandLine.arguments.count > 1 { sleep(20); exit(0) }
 var children: [pid_t] = []
 for name in ["gemini", "cursor-agent", "opencode", "something-else"] {
@@ -39,6 +43,20 @@ Thread.sleep(forTimeInterval: 0.6)
 let found = AgentTools.running().filter { children.contains($0.pid) }
 check(Set(found.map(\.kind)) == [.gemini, .cursor, .opencode], "agents in a terminal, and nothing else: \(found.map(\.kind))")
 check(found.allSatisfy { URL(filePath: $0.folder).resolvingSymlinksInPath().path == dir.path }, "their folder")
+check(found.allSatisfy { AgentTools.terminal(of: $0.pid)?.hasPrefix("/dev/ttys") == true } && Set(found.map { AgentTools.terminal(of: $0.pid) }).count == found.count, "each in a terminal of its own")
+// An editor runs its terminals from a helper app inside it; the window belongs to the editor.
+let helper = dir.appending(path: "Editor.app/Contents/Frameworks/Editor Helper.app/Contents/MacOS")
+try! FileManager.default.createDirectory(at: helper, withIntermediateDirectories: true)
+try! FileManager.default.copyItem(atPath: mine, toPath: helper.appending(path: "Editor Helper").path)
+let editor = Process()
+editor.executableURL = helper.appending(path: "Editor Helper"); editor.arguments = ["parent", dir.appending(path: "gemini").path]
+let said = Pipe(); editor.standardOutput = said
+try! editor.run()
+let inEditor = Int32(String(decoding: said.fileHandleForReading.availableData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+check(AgentTools.window(of: inEditor)?.lastPathComponent == "Editor.app", "the editor, not its helper: \(AgentTools.window(of: inEditor)?.path ?? "nothing")")
+kill(inEditor, SIGKILL); editor.terminate()
+check(AgentTools.tabScript("com.apple.Terminal", "/dev/ttys003")?.contains("\"/dev/ttys003\"") == true && AgentTools.tabScript("com.googlecode.iterm2", "/dev/ttys003") != nil, "picks the tab in Terminal and iTerm")
+check(AgentTools.tabScript("com.apple.Terminal", "x\" & quit") == nil && AgentTools.tabScript("com.other", "/dev/ttys003") == nil, "nothing else gets into a script")
 children.forEach { kill($0, SIGKILL) }
 try? FileManager.default.removeItem(at: dir)
 

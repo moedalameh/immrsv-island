@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         Brand.requireIntact()
+        // Never two at the notch: a copy that was already there, from before a download or a build, makes room.
+        if let id = Bundle.main.bundleIdentifier { for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() } }
         model = IslandModel()
         controller = IslandController(model: model)
         SettingsWindow.model = model
@@ -35,9 +37,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             m.post(.init(icon: on ? "bolt.fill" : "battery.75percent", tint: on ? .green : .white, title: on ? "Charging" : "On battery", value: "\(m.power.level)%", key: "power", glows: on))
         }
         m.power.onLow = { guard s.powerAlerts else { return }; m.post(.init(icon: "battery.25percent", tint: .red, title: "Low battery", value: "\($0)%", duration: 4, key: "power", glows: true)) }
+        m.power.onFull = { guard s.powerAlerts else { return }; m.post(.init(icon: "battery.100percent.bolt", tint: .green, title: "Fully charged", value: "100%", duration: 3.5, key: "power", glows: true)) }
         m.network.onReachability = { on in
             guard s.networkAlerts else { return }
             m.post(.init(icon: on ? "wifi" : "wifi.slash", tint: on ? .green : .red, title: on ? "Back online" : "No internet", value: on ? m.network.interfaceName : "Offline", duration: on ? 2.2 : 3.5, key: "net", glows: true))
+        }
+        m.network.onSwitch = { name in guard s.networkAlerts else { return }; m.post(.init(icon: name == "Ethernet" ? "cable.connector" : name == "Hotspot" ? "personalhotspot" : "wifi", tint: .down, title: "Now on", value: name, key: "net")) }
+        m.network.onVPN = { on in guard s.networkAlerts else { return }; m.post(.init(icon: on ? "lock.shield.fill" : "lock.slash.fill", tint: on ? .green : .white, title: "VPN", value: on ? "On" : "Off", key: "net")) }
+        m.mac.onNews = { topic, news in
+            let on = switch topic { case .devices: s.deviceAlerts; case .volume: s.volumeAlerts; case .recording: s.recordingAlerts; case .health: s.healthAlerts; case .language: s.languageAlerts }
+            if on { m.post(news) }
         }
         m.audio.onDevice = { name, icon in guard s.audioAlerts else { return }; m.post(.init(icon: icon, tint: .down, title: name, value: "Connected", duration: 2.8, key: "audio")) }
         m.clipboard.onCopy = { item in
@@ -52,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard s.agentAlerts else { return }
             let waits = a.state == .needsYou
             m.post(.init(icon: waits ? "exclamationmark.bubble.fill" : "checkmark.circle.fill", tint: waits ? .orange : .green, title: a.title, value: a.detail, image: AgentIcon.images[a.kind],
-                         style: .below, badge: waits ? "Needs you" : "Done", tab: .agents, duration: waits ? 7 : 5, key: "agent", glows: true))
+                         style: .below, badge: waits ? "Needs you" : "Done", tab: .agents, agent: a, duration: waits ? 7 : 5, key: "agent", glows: true))
         }
         m.timer.onFinish = { [weak controller] in
             NSSound(named: "Glass")?.play()

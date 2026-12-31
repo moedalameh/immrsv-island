@@ -21,15 +21,15 @@ enum Holiday: String, CaseIterable, Identifiable {
     }
     var detail: String {
         switch self {
-        case .newYear: "The year turns over"
-        case .valentine: "An arrow finds its heart"
-        case .ramadan: "The city lights up under the crescent"
-        case .eidFitr: "The city celebrates"
-        case .easter: "A bunny leaves eggs, and one hatches"
-        case .orthodoxEaster: "A bunny leaves red eggs, and one hatches"
-        case .eidAdha: "Sheep on their way"
-        case .halloween: "A ghost lights the pumpkin"
-        case .christmas: "Santa, or snow and the plow that clears it"
+        case .newYear: "Fireworks over the city until the year turns"
+        case .valentine: "Hearts in the air, and Cupid at work"
+        case .ramadan: "Lanterns over the old city, and a caravan"
+        case .eidFitr: "Fireworks, balloons and a Ferris wheel"
+        case .easter: "A spring meadow with a bunny and its eggs"
+        case .orthodoxEaster: "A white church, candles and red eggs"
+        case .eidAdha: "Sheep and camels in the dunes"
+        case .halloween: "A haunted house, ghosts and a witch"
+        case .christmas: "Snow, a snowmobile, and Santa on his way"
         }
     }
     var icon: String {

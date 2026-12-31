@@ -60,6 +60,7 @@ final class PowerMonitor {
     private(set) var minutesLeft: Int?
     @ObservationIgnored var onPlug: ((Bool) -> Void)?
     @ObservationIgnored var onLow: ((Int) -> Void)?
+    @ObservationIgnored var onFull: (() -> Void)?
     @ObservationIgnored var onChange: (() -> Void)?
 
     init() {
@@ -86,6 +87,7 @@ final class PowerMonitor {
             let old = level
             level = new
             if plugged != isPlugged { isPlugged = plugged; if notify { onPlug?(plugged) } }
+            if notify, plugged, old < 100, new == 100 { onFull?() }
             if notify, !plugged { for mark in [20, 10, 5] where old > mark && new <= mark { onLow?(new) } }
         }
         onChange?()

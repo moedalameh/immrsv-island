@@ -109,7 +109,7 @@ private struct AgentRow: View {
             AgentIcon(kind: agent.kind, size: 28)
                 .overlay(alignment: .bottomTrailing) {
                     // The state sits on the icon, like a badge.
-                    AgentGlyph(state: agent.state, size: 11).padding(2).background(.black, in: .circle).offset(x: 6, y: 5)
+                    AgentGlyph(state: agent.state, color: agent.kind.color, size: 11).padding(2).background(.black, in: .circle).offset(x: 6, y: 5)
                 }
                 .padding(.trailing, 3)
             VStack(alignment: .leading, spacing: 2) {
@@ -157,7 +157,7 @@ private struct AgentRow: View {
                     IconButton(icon: "xmark", label: "Remove from this list", size: 10, box: 26, hasHint: true) { model.agents.hide(agent) }
                 }
                 if agent.canOpen, agent.state != .needsYou {
-                    IconButton(icon: "arrow.up.right", label: agent.link == nil ? "Go to its window" : "Open in \(agent.kind.rawValue)", size: 11, box: 26) { open(agent) }
+                    IconButton(icon: "arrow.up.right", label: agent.window == nil ? "Open in \(agent.kind.rawValue)" : "Go to its terminal", size: 11, box: 26) { open(agent) }
                 }
             }
             if agent.state == .needsYou, agent.canOpen {
@@ -208,8 +208,8 @@ struct UsageCard: View {
             }
             .frame(minWidth: 36)
             if tellsWhy {
-                Text("Claude has saved nothing newer. Click its icon in the menu bar and it keeps checking for a day.")
-                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.8)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
+                Text("Nothing newer from Claude. Click its menu bar icon to update.")
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.8)).lineLimit(2).minimumScaleFactor(0.9).frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
             } else { ForEach(usage.windows, id: \.name) { w in
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 4) {
@@ -250,6 +250,23 @@ private struct UsageLoading: View {
 }
 
 /// The tool's own mark, so you see at a glance which one it is. They come with Island (Resources/agents) and belong to their owners.
+extension Agent.Kind {
+    /// The colour of its own logo, so the light around the island says who is working.
+    var color: Color {
+        func rgb(_ h: UInt32) -> Color { Color(.sRGB, red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
+        return switch self {
+        case .claude: rgb(0xD97757)
+        case .codex: rgb(0x7B7BFF)
+        case .gemini: rgb(0x3BA0FF)
+        case .cursor: rgb(0xD8D8DC)
+        case .copilot: rgb(0xB48CFF)
+        case .opencode: rgb(0xC9C2B8)
+        case .qwen: rgb(0x615CED)
+        case .amp: rgb(0xF34E3F)
+        }
+    }
+}
+
 struct AgentIcon: View {
     let kind: Agent.Kind
     let size: CGFloat
@@ -265,10 +282,11 @@ struct AgentIcon: View {
 
 struct AgentGlyph: View {
     let state: Agent.State
+    var color = Color.down
     var size: CGFloat = 13
     var body: some View {
         switch state {
-        case .working: Spinner(color: .down).frame(width: size, height: size)
+        case .working: Spinner(color: color).frame(width: size, height: size)
         case .needsYou: Image(systemName: "exclamationmark.bubble.fill").font(.system(size: size, weight: .semibold)).foregroundStyle(.orange)
         case .open: Image(systemName: "circle.fill").font(.system(size: size * 0.7, weight: .semibold)).foregroundStyle(.gray).frame(width: size, height: size)
         case .done: Image(systemName: "checkmark.circle.fill").font(.system(size: size, weight: .semibold)).foregroundStyle(.green)
@@ -289,8 +307,8 @@ struct AgentsCompact: View {
         HStack(spacing: 6) {
             // One icon per app that has something going on, three at most.
             HStack(spacing: 3) { ForEach(kinds(waits ? agents.waiting : agents.working), id: \.self) { AgentIcon(kind: $0, size: 16) } }
-            if showsState { AgentGlyph(state: waits ? .needsYou : .working) }
-            if n > 1 { Text("\(n)").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(waits ? .orange : Color.down) }
+            if showsState, waits || !Settings.shared.edgeLight { AgentGlyph(state: waits ? .needsYou : .working) }
+            if n > 1 { Text("\(n)").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(waits ? .orange : .white.opacity(0.8)) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(waits ? "\(n) agents waiting for you" : "\(n) agents working")
@@ -303,7 +321,8 @@ struct AgentsTime: View {
     let agents: AgentMonitor
     var body: some View {
         HStack(spacing: 6) {
-            AgentGlyph(state: agents.waiting.isEmpty ? .working : .needsYou)
+            // The light around the island says that they are working. Without it, this does.
+            if !agents.waiting.isEmpty || !Settings.shared.edgeLight { AgentGlyph(state: agents.waiting.isEmpty ? .working : .needsYou) }
             time
         }
     }

@@ -50,12 +50,16 @@ struct IslandAlert: Equatable, Identifiable {
     var tint: Color = .white
     var title: String
     var value: String = ""
+    /// A bar in place of the value, for something you turn up and down.
+    var level: Double?
     var image: NSImage?
     var style: Style = .side
     /// The status on a `.below` alert. Without it, it is a song, and the playing indicator shows.
     var badge: String?
     /// Where the island opens if you go to it while the alert shows.
     var tab: IslandTab?
+    /// The session it is about: a click goes straight to that conversation.
+    var agent: Agent?
     var duration: Double = 2.2
     /// Alerts with the same key replace each other in place instead of animating a new one in.
     var key: String
@@ -77,7 +81,8 @@ struct IslandAlert: Equatable, Identifiable {
         }
         let left = width(title) + 58
         let right = width(value) + 32
-        return min(max(left, right, 78), 176)
+        // Never wider than the open island.
+        return min(max(left, right, 78), 215)
     }
 }
 
@@ -99,8 +104,6 @@ final class IslandModel {
     var isPinned = false
     var isEditingHome = false
     var petCommand: PetCommand?
-    /// The holiday scene that is playing.
-    private(set) var scene: ScenePlay?
     var notch = CGSize(width: 180, height: 32)
 
     let settings = Settings.shared
@@ -111,6 +114,7 @@ final class IslandModel {
     let system = SystemStats()
     let power = PowerMonitor()
     let audio = AudioMonitor()
+    let mac = MacMonitor()
     let servers = ServerMonitor()
     let agents = AgentMonitor()
     let shelf = ShelfStore()
@@ -120,16 +124,16 @@ final class IslandModel {
         speed = InternetSpeed(network: network)
         Resources.shared.power = power
         power.onChange = { Resources.shared.evaluate() }
-        // At midnight, the new day's scene plays right away.
+        today = Date()
+        // At midnight the island moves on to the new day right away.
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.runScenes(after: 1) }
+            MainActor.assumeIsolated { self?.today = Date() }
         }
-        runScenes(after: 8)
         tune()
         agents.isUsageSeen = { [weak self] in self.map { $0.isShowing(.agents) || $0.isShowing(.home) && $0.settings.home.contains(.usage) } ?? false }
         followSwitches()
         PetMind.shared.remind = { [weak self] pet, need, value in
-            guard let self, self.phase == .closed, self.alert == nil, !self.showsScene, !self.isFullscreen else { return false }
+            guard let self, self.phase == .closed, self.alert == nil, !self.isFullscreen else { return false }
             self.post(.init(icon: need.icon, tint: .orange, title: need.title(pet), value: "\(Int(value * 100))%", tab: .home, duration: 3.5, key: "pet"))
             return true
         }
@@ -138,10 +142,12 @@ final class IslandModel {
     /// What you did not allow does not run at all, and stops the moment you turn it off.
     private func followSwitches() {
         let on = withObservationTracking {
-            (agents: settings.watchesAgents, usage: settings.asksUsage, clipboard: settings.clipboardEnabled, music: settings.showsMusic, speed: settings.checksSpeed)
+            (agents: settings.watchesAgents, usage: settings.asksUsage, clipboard: settings.clipboardEnabled, music: settings.showsMusic, speed: settings.checksSpeed,
+             // Not before the welcome has said that it does.
+             updates: settings.checksUpdates && settings.hasChosen)
         } onChange: { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.followSwitches() } } }
         agents.asksClaude = on.agents && on.usage
-        agents.watch(on.agents); clipboard.watch(on.clipboard); media.watch(on.music)
+        agents.watch(on.agents); clipboard.watch(on.clipboard); media.watch(on.music); Updates.shared.watch(on.updates)
         if checkedSpeed, !on.speed { speed.forget() }
         checkedSpeed = on.speed
     }
@@ -151,7 +157,7 @@ final class IslandModel {
     /// The network counters are read every second only while someone can see them.
     private func tune() {
         withObservationTracking {
-            let isSeen = !isFullscreen && phase != .open && (settings.showSpeeds || hasActivity)
+            let isSeen = !isFullscreen && phase != .open && settings.showSpeeds
             network.tick(every: isShowing(.network) || showsUsage ? 1 : !isSeen ? 5 : Resources.shared.level == .full ? 1 : 3)
         } onChange: { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.tune() } } }
     }
@@ -188,44 +194,38 @@ final class IslandModel {
     /// The island asks what it may do, in place of its pages, until you have answered.
     var showsWelcome: Bool { phase == .open && !showsIntro && !settings.hasChosen }
 
-    // MARK: Holiday scenes
+    // MARK: Holidays
 
-    @ObservationIgnored private var sceneTask: Task<Void, Never>?
-    @ObservationIgnored private var scenesPlayed = 0
+    private var today = Date()
+    private var previewed: Holiday?
+    /// Counts up, so that a preview of the day it already is shows something too.
+    private(set) var previews = 0
+    @ObservationIgnored private var previewTask: Task<Void, Never>?
+    /// The island looks out on this holiday's little world, all day long.
+    var theme: Holiday? { previewed ?? Holiday.current(on: today, from: settings.holidays) }
+    var showsWorld: Bool { theme != nil && !isFullscreen && !showsIntro && !showsWelcome }
 
-    /// One short scene now and then. Rare on purpose: it should be a small surprise, not a decoration.
-    private func runScenes(after delay: Double) {
-        sceneTask?.cancel()
-        sceneTask = Task { [weak self] in
-            var wait = delay
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(wait))
-                guard !Task.isCancelled, let self else { return }
-                wait = 60
-                guard let h = Holiday.current(on: Date(), from: self.settings.holidays), self.isQuiet else { continue }
-                await self.play(h)
-                wait = h == .ramadan ? 20 * 60 : 8 * 60
-            }
+    /// Shows how a holiday looks, for a moment.
+    func preview(_ h: Holiday) {
+        previewTask?.cancel()
+        previewed = h; previews += 1
+        previewTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(18))
+            if !Task.isCancelled { self?.previewed = nil }
         }
     }
-    private var isQuiet: Bool {
-        phase == .closed && alert == nil && Resources.shared.level == .full && !isFullscreen && !timer.isActive && !isAgentWaiting && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    }
-    private func play(_ h: Holiday) async {
-        let new = ScenePlay(holiday: h, variant: scenesPlayed)
-        scenesPlayed += 1
-        scene = new
-        try? await Task.sleep(for: .seconds(HolidaySceneView.duration))
-        if scene == new { scene = nil }
-    }
-    func preview(_ h: Holiday) { Task { await play(h) } }
-    var showsScene: Bool { scene != nil && phase != .open && alert == nil && !isFullscreen }
+
+    /// The sides of the notch where nothing else is: the holiday's sky shows there.
+    var isLeftFree: Bool { alert == nil && !hasActivity && !showsAgents && !settings.showSpeeds }
+    var isRightFree: Bool { !isRightWritten && !showsPet }
+    var isRightJustPet: Bool { !isRightWritten && showsPet }
+    private var isRightWritten: Bool { alert != nil || showsAgents || media.isPlaying && timer.isActive || settings.showSpeeds && hasActivity }
 
     @ObservationIgnored private var alertTask: Task<Void, Never>?
 
     var hasActivity: Bool { media.isPlaying || timer.isActive }
     var showsAgents: Bool { settings.showAgents && !(agents.working.isEmpty && agents.waiting.isEmpty) }
-    var showsWings: Bool { !isFullscreen && (settings.showSpeeds || hasActivity || showsAgents || showsPet) }
+    var showsWings: Bool { !isFullscreen && (settings.showSpeeds || hasActivity || showsAgents || showsPet || theme != nil) }
 
     /// The pet gives up its place when both sides of the notch are busy.
     var showsPet: Bool {
@@ -239,7 +239,7 @@ final class IslandModel {
 
     var size: CGSize {
         if phase == .open {
-            return CGSize(width: Self.openWidth, height: notch.height + (showsWelcome ? WelcomePage.height : contentHeight(tab)))
+            return CGSize(width: Self.openWidth, height: notch.height + (showsWelcome ? WelcomePage.height : contentHeight(tab)) + (showsWorld ? HolidayWorld.drop : 0))
         }
         var s = CGSize(width: notch.width + (showsWings ? 2 * side : 0), height: notch.height)
         if let alert {
@@ -250,7 +250,7 @@ final class IslandModel {
                 s.height += IslandAlert.belowHeight
             }
         }
-        if showsScene { s = CGSize(width: notch.width + 2 * HolidaySceneView.wing, height: notch.height + HolidaySceneView.drop) }
+        if showsWorld { s.height += HolidayWorld.drop }
         if phase == .hover { s.width += 12; s.height += 5 }
         return s
     }
@@ -288,15 +288,20 @@ final class IslandModel {
 
     /// The light around the edge. `IslandStage` applies it separately from the layout.
     var lightMode: EdgeLight.Mode {
-        guard phase != .open, !isFullscreen, settings.edgeLight else { return .off }
-        return isAgentWaiting ? .waiting : showsAgents && Resources.shared.level == .full ? .working : .off
+        guard !isFullscreen, settings.edgeLight else { return .off }
+        if isAgentWaiting { return .waiting }
+        if showsAgents { return .working(Agent.Kind.allCases.filter { k in agents.working.contains { $0.kind == k } }) }
+        return theme.map { .holiday($0) } ?? .off
     }
+    var lightMoves: Bool { phase != .open && (isAgentWaiting || Resources.shared.level == .full) }
 
     /// Pages stay alive while hidden, so anything that polls or animates checks this first.
     func isShowing(_ t: IslandTab) -> Bool { phase == .open && tab == t && !showsWelcome }
 
     func post(_ new: IslandAlert) {
         guard phase != .open else { return }
+        // An agent's message stays for as long as it takes to read. What only passes by does not cut it off.
+        if let now = alert, now.agent != nil, new.agent == nil, !new.glows { return }
         alert = new
         alertTask?.cancel()
         alertTask = Task { [weak self] in

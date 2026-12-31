@@ -57,8 +57,13 @@ final class AgentMonitor {
     func open(_ a: Agent) {
         seen.insert(key(a))
         update(\.waiting, waiting.filter { $0.id != a.id || $0.isBlocked })
-        if let link = a.link { NSWorkspace.shared.open(link) }
-        else if let app = a.window { NSWorkspace.shared.openApplication(at: app, configuration: .init()) }
+        // Where it runs comes first: a session in a terminal can have a page in the agent's app as well.
+        if let app = a.window {
+            NSWorkspace.shared.openApplication(at: app, configuration: .init())
+            if let id = Bundle(url: app)?.bundleIdentifier, let t = a.terminal, let script = AgentTools.tabScript(id, t) {
+                Task { _ = await Shell.run("/usr/bin/osascript", ["-e", script]) }
+            }
+        } else if let link = a.link { NSWorkspace.shared.open(link) }
     }
 
     /// Ends the session's process. The conversation is kept by the app and carries on if you write in it again.
@@ -301,7 +306,7 @@ actor AgentReader {
             found.append(Agent(id: id, kind: .claude, title: l.name ?? folder(l.cwd), folder: folder(l.cwd),
                                state: busy ? .working : l.status == "waiting" ? .needsYou : .done,
                                since: date((busy ? l.promptedAt : l.statusUpdatedAt) ?? l.startedAt),
-                               worked: worked(l.promptedAt, l.statusUpdatedAt), isBlocked: l.status == "waiting", pid: l.pid, window: window(l.pid)))
+                               worked: worked(l.promptedAt, l.statusUpdatedAt), isBlocked: l.status == "waiting", pid: l.pid, window: window(l.pid), terminal: AgentTools.terminal(of: l.pid)))
         }
         return found
     }
@@ -364,13 +369,15 @@ actor AgentReader {
     private struct Thread {
         var offset: UInt64 = 0
         var isMain = false
+        /// Started with the `codex` command, not in the app or an editor.
+        var isCommand = false
         var cwd = ""
         var last: (state: Agent.State, at: Date, worked: Double, detail: String)?
         var started = Date.distantPast
     }
     private struct Meta: Decodable {
         struct Payload: Decodable {
-            var cwd: String?, thread_source: String?, parent_thread_id: String?
+            var cwd: String?, thread_source: String?, parent_thread_id: String?, originator: String?
         }
         var payload: Payload
     }
@@ -387,8 +394,12 @@ actor AgentReader {
         let root = home.appending(path: ".codex")
         let cutoff = Date().addingTimeInterval(-recent)
         var found: [Agent] = []
-        for f in files(root.appending(path: "sessions")).flatMap(files).flatMap(files).flatMap(files) where f.pathExtension == "jsonl" {
-            guard let changed = modified(f), changed > cutoff, let size = size(f) else { continue }
+        // Newest first: each open terminal belongs to the last session that was written to from its folder.
+        var terminals = running.all.filter { $0.kind == .codex }
+        let all = files(root.appending(path: "sessions")).flatMap(files).flatMap(files).flatMap(files).filter { $0.pathExtension == "jsonl" }
+            .compactMap { f in modified(f).map { (f, $0) } }.filter { $0.1 > cutoff }.sorted { $0.1 > $1.1 }
+        for (f, changed) in all {
+            guard let size = size(f) else { continue }
             let id = String(f.deletingPathExtension().lastPathComponent.suffix(36))
             var t = threads[id] ?? firstLine(f)
             if t.isMain, size != t.offset { readTurns(f, &t, size) }
@@ -398,8 +409,10 @@ actor AgentReader {
             if last.state == .working, !(isRunning && changed.timeIntervalSinceNow > -3600), changed.timeIntervalSinceNow < -600 {
                 last = (.done, changed, 0, "Stopped before it finished")
             }
+            let own = t.isCommand ? terminals.firstIndex { same($0.folder, t.cwd) && changed > $0.since }.map { terminals.remove(at: $0) } : nil
             found.append(Agent(id: id, kind: .codex, title: name(id, root) ?? folder(t.cwd), folder: folder(t.cwd), state: last.state,
-                               detail: last.detail, since: last.at, worked: last.worked, link: URL(string: "codex://threads/\(id)")))
+                               detail: last.detail, since: last.at, worked: last.worked, link: URL(string: "codex://threads/\(id)"),
+                               window: own.flatMap { window($0.pid) }, terminal: own.flatMap { AgentTools.terminal(of: $0.pid) }))
         }
         return found
     }
@@ -409,6 +422,7 @@ actor AgentReader {
         guard let d = bytes(f, 0, 1_000_000), let end = d.firstIndex(of: 10),
               let m = try? decoder.decode(Meta.self, from: d[..<end]) else { return t }
         t.cwd = m.payload.cwd ?? ""
+        t.isCommand = ["codex_cli", "codex-tui", "codex_exec"].contains { m.payload.originator?.hasPrefix($0) == true }
         // Helpers that Codex starts for itself are not sessions of yours.
         t.isMain = m.payload.parent_thread_id == nil && [nil, "user"].contains(m.payload.thread_source)
         return t
@@ -474,7 +488,7 @@ actor AgentReader {
                 let isOpen = i == 0 && process.map { changed > $0.since } == true
                 if last.state == .working, !isOpen { last = (.done, changed, 0, "Stopped before it finished") }
                 found.append(Agent(id: f.lastPathComponent, kind: .gemini, title: c.title ?? folder(root), folder: folder(root), state: last.state, detail: last.detail,
-                                   since: last.at, worked: last.worked, window: isOpen ? process.flatMap { window($0.pid) } : nil))
+                                   since: last.at, worked: last.worked, window: isOpen ? process.flatMap { window($0.pid) } : nil, terminal: isOpen ? process.flatMap { AgentTools.terminal(of: $0.pid) } : nil))
             }
         }
         return found
@@ -522,7 +536,7 @@ actor AgentReader {
         running.all.compactMap { p in
             guard p.kind != .claude, p.kind != .codex else { return nil }
             if p.kind == .gemini, chats.contains(where: { $0.value.changed > p.since && $0.value.last != nil }) { return nil }
-            return Agent(id: "\(p.kind.rawValue) \(p.pid)", kind: p.kind, title: p.kind.rawValue, folder: folder(p.folder), state: .open, since: p.since, window: window(p.pid))
+            return Agent(id: "\(p.kind.rawValue) \(p.pid)", kind: p.kind, title: p.kind.rawValue, folder: folder(p.folder), state: .open, since: p.since, window: window(p.pid), terminal: AgentTools.terminal(of: p.pid))
         }
     }
 

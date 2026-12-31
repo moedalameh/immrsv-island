@@ -84,8 +84,10 @@ final class IslandController {
     private var hitRect: CGRect {
         let s = model.size
         let slack: CGFloat = model.phase == .open ? 12 : 0
-        return CGRect(x: notchMidX - s.width / 2 - slack, y: screenTop - s.height - slack,
-                      width: s.width + 2 * slack, height: s.height + slack + 10)
+        // The strip a holiday adds to the closed island lies over the window below: there the pointer belongs to that window.
+        let height = s.height - (model.phase == .closed && model.showsWorld ? HolidayWorld.drop : 0)
+        return CGRect(x: notchMidX - s.width / 2 - slack, y: screenTop - height - slack,
+                      width: s.width + 2 * slack, height: height + slack + 10)
     }
 
     // MARK: Pointer
@@ -94,7 +96,7 @@ final class IslandController {
         let p = NSEvent.mouseLocation
         if model.settings.pet != nil { (panel.contentView as? IslandStage)?.petGaze() }
         // Runs for every pointer move on the Mac, so leave early when it is nowhere near.
-        if !isInside, model.phase == .closed, p.y < screenTop - 80 { return }
+        if !isInside, model.phase == .closed, p.y < screenTop - 110 { return }
         let inside = hitRect.contains(p)
         guard inside != isInside else { return }
         isInside = inside
@@ -113,8 +115,11 @@ final class IslandController {
         openTask?.cancel()
         openTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(220))
+            // A pop-up about an agent stays to be clicked. When it has gone and you are still here, its page opens.
+            let agent = self?.model.alert?.agent
+            while !Task.isCancelled, self?.model.alert?.agent != nil { try? await Task.sleep(for: .milliseconds(100)) }
             guard let self, !Task.isCancelled, self.isInside, NSEvent.pressedMouseButtons == 0 else { return }
-            self.open()
+            self.open(agent == nil ? nil : .agents)
         }
     }
 
@@ -156,6 +161,16 @@ final class IslandController {
         pointerMoved()
         // Not behind the welcome, which can stay for a long time.
         model.system.setActive(model.settings.hasChosen)
+    }
+
+    /// A click on the closed island opens it, or goes to the agent whose pop-up is showing.
+    func clicked() {
+        guard model.phase != .open else { return }
+        guard let a = model.alert?.agent, a.canOpen else { return open() }
+        haptic()
+        model.agents.open(a)
+        model.clearAlert()
+        openTask?.cancel()
     }
 
     /// Opens by itself to say hello, but never over an app in full screen: there it waits until you come to it.

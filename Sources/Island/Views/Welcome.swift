@@ -50,7 +50,7 @@ struct WelcomePage: View {
                     Text("Get started").font(.system(size: 13, weight: .semibold)).foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: 36).background(.white, in: .capsule)
                 }
                 .buttonStyle(IslandButtonStyle(radius: 18))
-                Text("You can change this later in Settings.").font(.system(size: 10)).foregroundStyle(.white.opacity(0.45)).fixedSize()
+                Text("Island asks GitHub once a day if there\nis an update. Change it all in Settings.").font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center).fixedSize()
             }
             .modifier(Arrive(isIn: isIn, order: 7))
         }

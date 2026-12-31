@@ -27,11 +27,13 @@ struct Agent: Identifiable, Equatable, Sendable {
     /// The app has written its summary of the last turn, so `detail` is final.
     var isSettled = true
     var focused = Date.distantPast
+    /// The conversation in the agent's own app.
     var link: URL?
     /// The process behind the session, while there is one. Codex runs all its sessions in one app, so it has none here.
     var pid: Int32?
-    /// The app with the terminal window it runs in.
+    /// The app with the terminal it runs in, and which terminal that is, such as "/dev/ttys003".
     var window: URL?
+    var terminal: String?
     var canOpen: Bool { link != nil || window != nil }
 }
 

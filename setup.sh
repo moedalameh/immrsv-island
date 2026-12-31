@@ -13,9 +13,12 @@ set -uo pipefail
 cd "$(dirname "$0")"
 ID=com.moe.island
 APP="$HOME/Applications/Island.app"
-BIN="$APP/Contents/MacOS/Island"
 
 id_of() { plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist" 2>/dev/null; }
+# The downloaded app is in /Applications. Then that is the one to change, so there are never two.
+[ ! -d "$APP" ] && [ "$(id_of /Applications/Island.app)" = $ID ] && APP=/Applications/Island.app
+WHERE="~/Applications"; [ "$APP" = /Applications/Island.app ] && WHERE=/Applications
+BIN="$APP/Contents/MacOS/Island"
 # By its full path: other apps are called Island too.
 pids() { ps -axo pid=,command= | awk -v b="$BIN" '{p=$1; sub(/^ *[0-9]+ /,"")} index($0,b)==1 {print p}'; }
 stop() { local p; p=$(pids); [ -z "$p" ] && return 0; kill $p 2>/dev/null; for _ in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(pids)" ] && return 0; sleep 0.2; done; }
@@ -54,13 +57,15 @@ check() {
 }
 
 KEYS="agents:watchesAgents ask-claude-usage:asksUsage music:showsMusic open-at-login:openAtLogin dev-servers:listsServers power-alerts:powerAlerts network-alerts:networkAlerts
-audio-alerts:audioAlerts shortcuts:usesShortcuts shelf-on-drag:shelfOnDrag open-on-hover:openOnHover speeds-by-notch:showSpeeds speeds-in-bits:useBits clipboard-history:clipboardEnabled copy-alerts:copyAlerts
+audio-alerts:audioAlerts device-alerts:deviceAlerts volume-alerts:volumeAlerts recording-alerts:recordingAlerts health-alerts:healthAlerts language-alerts:languageAlerts
+shortcuts:usesShortcuts shelf-on-drag:shelfOnDrag open-on-hover:openOnHover speeds-by-notch:showSpeeds speeds-in-bits:useBits clipboard-history:clipboardEnabled copy-alerts:copyAlerts
 track-alerts:trackAlerts agents-by-notch:showAgents agent-alerts:agentAlerts edge-light:edgeLight pet-by-notch:petByNotch
-pet-reminders:petReminders save-resources:savesResources check-speed:checksSpeed trackpad-taps:haptics"
-WIDGETS="media mac pet network timer agents usage clock clipboard"
+pet-reminders:petReminders check-speed:checksSpeed check-updates:checksUpdates trackpad-taps:haptics"
+WIDGETS="media mac pet network timer agents usage clock clipboard devices"
 list_settings() {
   echo "on or off:"; for k in $KEYS; do echo "  ${k%%:*}"; done
   echo "pet=leo (a cat), putchy (a dog) or none"
+  echo "power=automatic (does less when the Mac needs it), normal (everything stays on) or saving (always does less)"
   echo "home=widgets from left to right, for example home=pet,network,timer. Choose from: $WIDGETS"
 }
 # Everything is checked before anything is written.
@@ -75,6 +80,8 @@ set_all() {
       case "$k" in
         pet) case "$v" in leo|putchy) ;; none) v="" ;; *) echo "fail: pet is leo, putchy or none"; return 1 ;; esac
              [ $pass = write ] && defaults write $ID pet -string "$v" ;;
+        power) case "$v" in automatic|normal|saving) ;; *) echo "fail: power is automatic, normal or saving"; return 1 ;; esac
+             [ $pass = write ] && defaults write $ID powerUse -string "$v" ;;
         home) n=0; run=(); for x in $(echo "$v" | tr ',' ' '); do
                case " $WIDGETS " in *" $x "*) run+=("$x"); case $x in media|mac|pet) n=$((n+2)) ;; *) n=$((n+1)) ;; esac ;; *) echo "fail: no widget is called $x. Choose from: $WIDGETS"; return 1 ;; esac; done
              [ $n -ge 1 ] && [ $n -le 4 ] || { echo "fail: that does not fit. Home has 4 places; media, mac and pet take 2 each, the others 1"; return 1; }
@@ -99,7 +106,7 @@ install() {
   rm -rf "$APP" && ditto build/Island.app "$APP" || { echo "fail: could not copy to $APP"; return 1; }
   codesign --verify --strict "$APP" || { echo "fail: the installed app is damaged"; return 1; }
   start || { echo "fail: Island was installed but did not start"; return 1; }
-  echo "ok: Island is installed in ~/Applications and running"
+  echo "ok: Island is installed in $WHERE and running"
   echo "ok: Made by IMMRSV, https://moe-alameh.immrsv.app/"
 }
 

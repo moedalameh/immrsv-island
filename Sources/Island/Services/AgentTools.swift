@@ -79,10 +79,60 @@ enum AgentTools {
         var p = info(pid)?.pbi_ppid ?? 0
         for _ in 0..<12 where p > 1 {
             let at = path(Int32(p))
-            if let end = at.range(of: ".app/Contents/MacOS/") { return URL(filePath: String(at[..<end.lowerBound]) + ".app") }
+            // The outermost app: an editor runs its terminals from a helper app inside it.
+            if let end = at.range(of: ".app/Contents/") { return URL(filePath: String(at[..<end.lowerBound]) + ".app") }
             p = info(Int32(p))?.pbi_ppid ?? 0
         }
         return nil
+    }
+
+    /// The terminal a command runs in, such as "/dev/ttys003". Terminal and iTerm know their tabs by it.
+    static func terminal(of pid: Int32) -> String? {
+        guard let i = info(pid), i.e_tdev != 0, i.e_tdev != UInt32.max, let name = devname(dev_t(bitPattern: i.e_tdev), S_IFCHR) else { return nil }
+        let s = String(cString: name)
+        return s.hasPrefix("tty") ? "/dev/" + s : nil
+    }
+
+    /// Brings the tab with this terminal to the front, in the apps that can be asked to. The first time, macOS asks the person if Island may.
+    static func tabScript(_ app: String, _ terminal: String) -> String? {
+        guard terminal.wholeMatch(of: #//dev/tty[a-z0-9]+/#) != nil else { return nil }
+        switch app {
+        case "com.apple.Terminal":
+            return """
+            tell application id "com.apple.Terminal"
+                repeat with w in windows
+                    try
+                        repeat with t in tabs of w
+                            if tty of t is "\(terminal)" then
+                                set selected of t to true
+                                set miniaturized of w to false
+                                set index of w to 1
+                                return "found"
+                            end if
+                        end repeat
+                    end try
+                end repeat
+            end tell
+            """
+        case "com.googlecode.iterm2":
+            return """
+            tell application id "com.googlecode.iterm2"
+                repeat with w in windows
+                    repeat with t in tabs of w
+                        repeat with s in sessions of t
+                            if tty of s is "\(terminal)" then
+                                tell w to select
+                                tell t to select
+                                tell s to select
+                                return "found"
+                            end if
+                        end repeat
+                    end repeat
+                end repeat
+            end tell
+            """
+        default: return nil
+        }
     }
 
     private static func info(_ pid: Int32) -> proc_bsdinfo? {

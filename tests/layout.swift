@@ -1,6 +1,6 @@
 // Rules for arranging widgets, and 200,000 random moves. Run: tests/run.sh
 
-enum HomeWidget: String, CaseIterable { case media, mac, pet, network, timer, agents, usage, clock, clipboard
+enum HomeWidget: String, CaseIterable { case media, mac, pet, network, timer, agents, usage, clock, clipboard, devices
   var standardSize: Int { switch self { case .media, .mac, .pet: 2; default: 1 } } }
 var bad = 0
 func check(_ n: String, _ ok: Bool) { if !ok { bad += 1; print("FAIL", n) } }

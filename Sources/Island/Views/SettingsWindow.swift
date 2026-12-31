@@ -123,6 +123,7 @@ struct SettingsView: View {
                         IconTile(icon: p.icon, tint: p.tint)
                         Text(p.title).font(.system(size: 13)).lineLimit(1).fixedSize()
                         Spacer(minLength: 0)
+                        if p == .general { UpdateDot() }
                     }
                     .foregroundStyle(pane == p ? .white : .primary).padding(.horizontal, 8).frame(height: 32)
                     .background(pane == p ? Color.accentColor : .clear, in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
@@ -145,6 +146,7 @@ struct SettingsView: View {
     @ViewBuilder private var content: some View {
         switch pane {
         case .general:
+            UpdateSection()
             Section {
                 PermissionToggle(permission: .login)
                 Toggle(isOn: $s.openOnHover) { Text("Open when the pointer rests on the notch"); Text("When off, click the notch to open it.") }
@@ -152,17 +154,17 @@ struct SettingsView: View {
                 Toggle(isOn: $s.shelfOnDrag) { Text("Open the shelf for files"); Text("When you drag one to the notch.") }
             }
             Section {
-                Toggle(isOn: $s.savesResources) {
-                    Text("Do less when your Mac is short on resources")
-                    Text("On low battery, in Low Power Mode, or when it is hot, busy or low on memory.")
+                HStack(spacing: 10) { ForEach(PowerUse.allCases) { powerCard($0) } }.listRowInsets(.init(top: 12, leading: 12, bottom: 12, trailing: 12))
+                if s.powerUse == .automatic {
+                    Picker(selection: $s.savesBelow) { Text("At 20%").tag(20); Text("At 50%").tag(50); Text("Whenever it is not plugged in").tag(100) } label: { Text("On battery, start saving") }
                 }
                 LabeledContent("Right now") {
                     let r = Resources.shared
                     Label(r.level == .full ? "Everything is on" : r.level == .light ? "Doing less, because \(r.reason)" : "Only the essentials, because \(r.reason)",
                           systemImage: r.level == .full ? "checkmark.circle.fill" : "leaf.fill").foregroundStyle(r.level == .full ? Color.secondary : .green)
                 }
-            } footer: {
-                Text("Your pet lies down, moving lights and holiday scenes stop, and agents and internet speed are checked less often. Alerts, timers and everything you open keep working.")
+            } header: { Text("Power use") } footer: {
+                Text("Automatic also does less in Low Power Mode, or when your Mac is hot, busy or low on memory. Then your pet lies down, moving lights and holidays stand still, and agents and internet speed are checked less often. Alerts, timers and everything you open keep working.")
             }
         case .privacy:
             Section {
@@ -200,21 +202,28 @@ struct SettingsView: View {
                             Text([h.detail, dates.map(range)].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Preview") { model.preview(h) }.controlSize(.small).help("Play it on the notch")
+                        Button("Preview") { model.preview(h) }.controlSize(.small).help("Show it on the island for a moment")
                         Toggle(h.name, isOn: Binding(get: { s.holidays.contains(h) }, set: { on in if on { s.holidays.insert(h) } else { s.holidays.remove(h) } })).labelsHidden()
                     }
                 }
             } footer: {
-                Text("A short scene plays inside the notch now and then, only on these days. Ramadan and Eid follow the Umm al-Qura calendar, so they can differ from your country by a day.")
+                Text("The island celebrates these days from morning to night: a little world under the notch that is alive, with visitors now and then. It stands still while nobody is at the Mac and when Island saves power. Ramadan and Eid follow the Umm al-Qura calendar, so they can differ from your country by a day.")
             }
         case .alerts:
             Section {
-                Toggle(isOn: $s.edgeLight) { Text("Light around the notch"); Text("Glows while an agent waits for you, and runs along the edge when something happens.") }
+                Toggle(isOn: $s.edgeLight) { Text("Light around the notch"); Text("Glows in the colour of the agent at work, in orange while one waits for you, and runs along the edge when something happens.") }
             }
             Section("Show an alert for") {
-                Toggle("Charging and low battery", isOn: $s.powerAlerts)
-                Toggle("Internet lost and back", isOn: $s.networkAlerts)
+                Toggle(isOn: $s.powerAlerts) { Text("Battery"); Text("Charging, on battery, low and full.") }
+                Toggle(isOn: $s.networkAlerts) { Text("Internet"); Text("Lost and back, another network, and a VPN.") }
                 Toggle("Headphones and speakers", isOn: $s.audioAlerts)
+                Toggle(isOn: $s.deviceAlerts) { Text("Connected devices"); Text("A mouse, keyboard, display, drive or anything on USB. Also when a mouse or keyboard runs low.") }
+                Toggle("Volume", isOn: $s.volumeAlerts)
+                Toggle(isOn: $s.recordingAlerts) { Text("Camera and microphone"); Text("When an app turns one on or off. Island only sees that it is on.") }
+                Toggle(isOn: $s.healthAlerts) { Text("Your Mac runs short"); Text("Little storage or memory left, too hot, and Low Power Mode.") }
+                Toggle("Keyboard language", isOn: $s.languageAlerts)
+            }
+            Section("And when you have them on") {
                 Toggle("Copied text and images", isOn: $s.copyAlerts).disabled(!s.clipboardEnabled)
                 Toggle("Song changes", isOn: $s.trackAlerts).disabled(!s.showsMusic)
             }
@@ -239,6 +248,28 @@ struct SettingsView: View {
                 Text("The island never takes the keyboard. You can keep typing in any app while it is open.")
             }
         }
+    }
+
+    private func powerCard(_ p: PowerUse) -> some View {
+        let isOn = s.powerUse == p
+        return Button { s.powerUse = p } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Image(systemName: p.icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                    Spacer()
+                    Image(systemName: isOn ? "checkmark.circle.fill" : "circle").foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+                }
+                .frame(height: 20)
+                Text(p.title).font(.system(size: 13, weight: .semibold))
+                Text(p.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(11).frame(maxWidth: .infinity, minHeight: 98, alignment: .topLeading)
+            .background(isOn ? AnyShapeStyle(Color.accentColor.opacity(0.12)) : AnyShapeStyle(.quaternary.opacity(0.5)), in: .rect(cornerRadius: 10, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(isOn ? Color.accentColor : .clear, lineWidth: 1.5) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     /// Your Home at the top, exactly as it is in the island, and everything you can add under it.

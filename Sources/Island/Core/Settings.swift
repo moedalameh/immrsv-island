@@ -22,6 +22,14 @@ final class Settings {
     var powerAlerts: Bool { didSet { store.set(powerAlerts, forKey: "powerAlerts") } }
     var networkAlerts: Bool { didSet { store.set(networkAlerts, forKey: "networkAlerts") } }
     var audioAlerts: Bool { didSet { store.set(audioAlerts, forKey: "audioAlerts") } }
+    /// A mouse, a keyboard, a display, a drive or anything on USB, and when one of them runs low.
+    var deviceAlerts: Bool { didSet { store.set(deviceAlerts, forKey: "deviceAlerts") } }
+    var volumeAlerts: Bool { didSet { store.set(volumeAlerts, forKey: "volumeAlerts") } }
+    /// The camera or the microphone goes on or off. Only that it does: Island never uses either.
+    var recordingAlerts: Bool { didSet { store.set(recordingAlerts, forKey: "recordingAlerts") } }
+    /// Storage, memory, heat and Low Power Mode.
+    var healthAlerts: Bool { didSet { store.set(healthAlerts, forKey: "healthAlerts") } }
+    var languageAlerts: Bool { didSet { store.set(languageAlerts, forKey: "languageAlerts") } }
     var usesShortcuts: Bool { didSet { store.set(usesShortcuts, forKey: "usesShortcuts") } }
     /// Dragging a file to the notch opens the shelf.
     var shelfOnDrag: Bool { didSet { store.set(shelfOnDrag, forKey: "shelfOnDrag") } }
@@ -38,10 +46,14 @@ final class Settings {
     var petByNotch: Bool { didSet { store.set(petByNotch, forKey: "petByNotch") } }
     var holidays: Set<Holiday> { didSet { store.set(holidays.map(\.rawValue).sorted(), forKey: "holidays") } }
     var home: HomeLayout { didSet { store.set(home.stored, forKey: "homeWidgets"); PetMind.shared.settingsChanged() } }
-    /// Do less while the Mac is short on battery, memory or processor time.
-    var savesResources: Bool { didSet { store.set(savesResources, forKey: "savesResources"); Resources.shared.evaluate() } }
+    /// How much Island may do: as the Mac allows, always everything, or always less.
+    var powerUse: PowerUse { didSet { store.set(powerUse.rawValue, forKey: "powerUse"); Resources.shared.evaluate() } }
+    /// On battery, Automatic does less from this percentage down. 100 is whenever it is not plugged in.
+    var savesBelow: Int { didSet { store.set(savesBelow, forKey: "savesBelow"); Resources.shared.evaluate() } }
     /// Measure the internet speed now and then, without being asked.
     var checksSpeed: Bool { didSet { store.set(checksSpeed, forKey: "checksSpeed") } }
+    /// Ask GitHub once a day whether there is a newer Island. On by default; the welcome, Settings and the README say so.
+    var checksUpdates: Bool { didSet { store.set(checksUpdates, forKey: "checksUpdates") } }
     /// You have been asked what Island may do.
     var hasChosen: Bool { didSet { store.set(hasChosen, forKey: "hasChosen") } }
     /// Island has shown who made it.
@@ -52,10 +64,10 @@ final class Settings {
         store.register(defaults: [
             // Never on without asking. tests/run.sh checks this.
             "watchesAgents": false, "asksUsage": false, "clipboardEnabled": false, "showsMusic": false, "checksSpeed": false, "hasChosen": false,
-            "powerAlerts": true, "networkAlerts": true, "audioAlerts": true, "usesShortcuts": true, "shelfOnDrag": true, "listsServers": true,
+            "powerAlerts": true, "networkAlerts": true, "audioAlerts": true, "deviceAlerts": true, "volumeAlerts": true, "recordingAlerts": true, "healthAlerts": true, "languageAlerts": true, "usesShortcuts": true, "shelfOnDrag": true, "listsServers": true,
             "openOnHover": true, "showSpeeds": true, "useBits": false,
             "copyAlerts": true, "trackAlerts": true, "haptics": true, "showAgents": true, "agentAlerts": true,
-            "edgeLight": true, "pet": "", "petByNotch": true, "petReminders": true, "savesResources": true, "holidays": Holiday.allCases.map(\.rawValue),
+            "edgeLight": true, "pet": "", "petByNotch": true, "petReminders": true, "savesBelow": 20, "checksUpdates": true, "holidays": Holiday.allCases.map(\.rawValue),
             "homeWidgets": HomeWidget.standard.map(\.rawValue),
         ])
         openOnHover = store.bool(forKey: "openOnHover")
@@ -68,6 +80,11 @@ final class Settings {
         powerAlerts = store.bool(forKey: "powerAlerts")
         networkAlerts = store.bool(forKey: "networkAlerts")
         audioAlerts = store.bool(forKey: "audioAlerts")
+        deviceAlerts = store.bool(forKey: "deviceAlerts")
+        volumeAlerts = store.bool(forKey: "volumeAlerts")
+        recordingAlerts = store.bool(forKey: "recordingAlerts")
+        healthAlerts = store.bool(forKey: "healthAlerts")
+        languageAlerts = store.bool(forKey: "languageAlerts")
         usesShortcuts = store.bool(forKey: "usesShortcuts")
         shelfOnDrag = store.bool(forKey: "shelfOnDrag")
         listsServers = store.bool(forKey: "listsServers")
@@ -75,8 +92,11 @@ final class Settings {
         copyAlerts = store.bool(forKey: "copyAlerts")
         trackAlerts = store.bool(forKey: "trackAlerts")
         haptics = store.bool(forKey: "haptics")
-        savesResources = store.bool(forKey: "savesResources")
+        // Until 1.0 this was one switch, and off meant what Normal is now.
+        powerUse = PowerUse(rawValue: store.string(forKey: "powerUse") ?? "") ?? (store.object(forKey: "savesResources") as? Bool == false ? .normal : .automatic)
+        savesBelow = store.integer(forKey: "savesBelow")
         checksSpeed = store.bool(forKey: "checksSpeed")
+        checksUpdates = store.bool(forKey: "checksUpdates")
         hasSeenIntro = store.bool(forKey: "hasSeenIntro")
         showAgents = store.bool(forKey: "showAgents")
         agentAlerts = store.bool(forKey: "agentAlerts")

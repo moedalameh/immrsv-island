@@ -29,6 +29,10 @@ final class NetworkMonitor {
     private(set) var apps: [AppUsage]?
 
     @ObservationIgnored var onReachability: ((Bool) -> Void)?
+    /// From one kind of network to another while online, and a VPN that goes on or off.
+    @ObservationIgnored var onSwitch: ((String) -> Void)?
+    @ObservationIgnored var onVPN: ((Bool) -> Void)?
+    private(set) var hasVPN = false
     @ObservationIgnored private var last: (rx: UInt64, tx: UInt64, at: TimeInterval)?
     @ObservationIgnored private var timer: Timer?
     /// While Island checks the internet speed, its own traffic would hide what you use, so the last reading holds.
@@ -46,8 +50,10 @@ final class NetworkMonitor {
             DispatchQueue.main.async {
                 guard let self else { return }
                 let online = p.status == .satisfied
+                let kinds = p.availableInterfaces, was = self.interfaceName, wasOnline = self.isOnline
+                let vpn = kinds.contains { i in ["utun", "ipsec", "ppp"].contains { i.name.hasPrefix($0) } }
                 self.interfaceName = p.usesInterfaceType(.wifi) ? "Wi-Fi" : p.usesInterfaceType(.wiredEthernet) ? "Ethernet"
-                    : p.usesInterfaceType(.cellular) ? "Hotspot" : online ? "Network" : "Offline"
+                    : p.usesInterfaceType(.cellular) ? "Hotspot" : online ? kinds.contains { $0.type == .wifi } ? "Wi-Fi" : "Network" : "Offline"
                 self.localIP = Self.ipAddress()
                 self.isMetered = p.isExpensive || p.isConstrained
                 self.isReady = true
@@ -55,6 +61,10 @@ final class NetworkMonitor {
                     self.isOnline = online
                     if !first || !online { self.onReachability?(online) }
                 }
+                if vpn != self.hasVPN {
+                    self.hasVPN = vpn
+                    if !first, online { self.onVPN?(vpn) }
+                } else if !first, online, wasOnline, was != self.interfaceName { self.onSwitch?(self.interfaceName) }
                 first = false
             }
         }

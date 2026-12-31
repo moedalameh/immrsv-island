@@ -4,21 +4,29 @@
 
 An app that puts your MacBook's notch to use. Made by [IMMRSV](https://moe-alameh.immrsv.app/).
 
-![Island, open on its Home page](docs/island.png)
+[![Island, open on its Home page](docs/island.png)](https://moedalameh.github.io/immrsv-island/)
 
-## Set it up
+**[Download Island for Mac](https://github.com/moedalameh/immrsv-island/releases/latest/download/Island.dmg)** · [See what it does](https://moedalameh.github.io/immrsv-island/)
 
-Tell your AI agent (Claude Code, Codex, Cursor or any other that can run commands on your Mac):
+## Get it
 
-> Set up Island on my Mac from https://github.com/moedalameh/immrsv-island. Follow its AGENTS.md.
+1. [Download it](https://github.com/moedalameh/immrsv-island/releases/latest/download/Island.dmg), open the download and drag Island onto Applications.
+2. Open Island. The first time, macOS says it could not check it. Press **Done**.
+3. In System Settings, under **Privacy & Security**, scroll down and press **Open Anyway**. You only do this once.
 
-That is all. It checks your Mac, builds the app, installs it and starts it. Then the island opens, says hello and asks what it may do.
+Then the island opens, says hello and asks what it may do. macOS blocks it at first because Island does not have Apple's paid developer signature yet.
 
-Or do it yourself:
+### For developers
+
+Build it yourself, which needs Apple's free Command Line Tools with Swift 6.2 or later:
 
 ```bash
 git clone https://github.com/moedalameh/immrsv-island.git && cd immrsv-island && ./setup.sh
 ```
+
+Or tell your AI agent (Claude Code, Codex, Cursor or any other that can run commands on your Mac):
+
+> Set up Island on my Mac from https://github.com/moedalameh/immrsv-island. Follow its AGENTS.md.
 
 ## Which machines
 
@@ -31,17 +39,17 @@ git clone https://github.com/moedalameh/immrsv-island.git && cd immrsv-island &&
 | macOS 15.5 or older | **No** |
 | Windows, Linux, iPhone, iPad | **No** |
 
-It also needs Apple's free Command Line Tools with Swift 6.2 or later. `./setup.sh --check` tells you what applies to your Mac and changes nothing.
-
-On an M3 it uses 3 to 6% of one processor core and about 60 MB of memory, plus some work by macOS to draw it. It does less by itself on low battery or when the Mac is hot or busy.
+On an M3 it uses 3 to 6% of one processor core and about 80 MB of memory, plus some work by macOS to draw it. It does less by itself on low battery or when the Mac is hot or busy. In Settings you can also choose Normal, where everything stays on, or Power saving.
 
 ## What it does
 
 - **Beside the notch:** music, timers, AI agents at work, internet speed, a cat or a dog.
+- **What happens on your Mac,** for a few seconds: power, internet, VPN, AirPods, mice, displays, drives, volume, keyboard language, camera and microphone, and when storage, memory or heat becomes a problem.
 - **Home:** widgets you arrange yourself, in two sizes.
-- **Agents:** what Claude, Codex and Gemini are doing, in their apps or in a terminal, when they need you, and how much of your Claude and Codex plan is used. Cursor, Copilot, OpenCode, Qwen Code and Amp show up while they are open in a terminal.
+- **Agents:** the border glows in the colour of the agent at work, and orange when one waits for you. See what Claude, Codex and Gemini are doing, in their apps or in a terminal, and how much of your Claude and Codex plan is used. Click one to go to its conversation: in its app, or in the terminal where it runs. Cursor, Copilot, OpenCode, Qwen Code and Amp show up while they are open in a terminal.
 - **Clipboard** history, a **shelf** for files, **internet speed**, and the **dev servers** running on your Mac.
-- A pet that gets hungry, bored and sleepy while you use your Mac, and grows closer to you over days of steady care. Small scenes on holidays.
+- A pet that gets hungry, bored and sleepy while you use your Mac, and grows closer to you over days of steady care.
+- **Holidays:** a little world under the notch, all day long: snow, a snowmobile and Santa at Christmas, fireworks on New Year. You pick which ones.
 
 | To | Do this |
 |---|---|
@@ -52,27 +60,31 @@ On an M3 it uses 3 to 6% of one processor core and about 60 MB of memory, plus s
 | Keep a file at hand | Drag it to the notch |
 | Settings, Quit | Right-click the island |
 
+## Updates
+
+**Once a day, Island checks this repository for a newer version.** When there is one, an **Update** button appears next to the gear and in Settings, and the gear gets a red dot. Nothing is downloaded or installed until you press Update. Then Island downloads the finished app from the [newest release](https://github.com/moedalameh/immrsv-island/releases/latest), checks that it arrived whole, takes its place and starts again, in a few seconds. If something goes wrong, the version you had stays.
+
+The check asks GitHub for one small file, `Info.plist` of the newest release, which has its version number. It sends nothing about you or your Mac, but GitHub sees your IP address, as any website does. It starts after the welcome, which mentions it. Turn it off under Settings, General, or with `./setup.sh --set check-updates=off`.
+
 ## What it reads and sends
 
-There is no account and no tracking, and Island sends nothing about you to IMMRSV or anyone else. It goes online only for album covers and speed tests. Spotify and Cloudflare then see your IP address, as any website does. For your Claude usage it runs Claude's own command, which asks Anthropic.
+There is no account and no tracking, and Island sends nothing about you to IMMRSV or anyone else. It goes online only for album covers, speed tests and the [daily update check](#updates). Spotify, Cloudflare and GitHub then see your IP address, as any website does. For your Claude usage it runs Claude's own command, which asks Anthropic.
 
 **These are off until you turn them on.** Island asks once, the first time it runs, and they are all under Settings, Privacy. Turning one off stops it right away and clears what it had.
 
-- **AI agents:** reads the session files and logs that Claude, Codex and Gemini already keep on your Mac, with chat titles and last messages, and sees which agents run in a terminal. If you have the `claude` command, Island asks it for your usage every few minutes. That costs no tokens, Island never sees your login, and it has its own switch under Settings, Agents.
+- **AI agents:** reads the session files and logs that Claude, Codex and Gemini already keep on your Mac, with chat titles and last messages, and sees which agents run in a terminal. When you click one in Terminal or iTerm, Island asks that app to show the right tab, and macOS asks you once if it may. If you have the `claude` command, Island asks it for your usage every few minutes. That costs no tokens, Island never sees your login, and it has its own switch under Settings, Agents.
 - **Clipboard history:** the last 40 things you copy, in memory only, gone when Island quits. What password managers mark as secret is skipped.
 - **Music:** what Spotify or Music plays. macOS asks you too. Album covers come from Spotify's servers.
 - **Internet speed checks:** Cloudflare's speed test, up to about 7 MB each time, every minute while the speed is on screen and every 10 minutes otherwise. Not on a hotspot. The Test button on the Network page works without this.
 - **Open at login.**
 
-Everything else stays on your Mac and has a switch in Settings too: the pet, the alerts, the shortcuts, the shelf and the list of dev servers.
+The daily update check is the one thing that goes online without asking first. Everything else stays on your Mac and has a switch in Settings too: the pet, the alerts, the shortcuts, the shelf and the list of dev servers. For the camera and microphone alerts, Island only sees that one is on, and for the microphone which app uses it. It never uses either.
 
-The build is signed for your Mac only and touches no certificate or keychain. If you have an Apple Development certificate, `./setup.sh --certificate` signs with it. macOS then keeps the permission for Spotify and Music when you update, in place of asking again.
+What `setup.sh` builds is signed for your Mac only and touches no certificate or keychain. If you have an Apple Development certificate, `./setup.sh --certificate` signs with it. macOS then keeps the permission for Spotify and Music when you update, in place of asking again.
 
 ## Remove it
 
-```bash
-./setup.sh --uninstall
-```
+Right-click the island, press Quit, and move Island from Applications to the Trash. If you built it yourself: `./setup.sh --uninstall`.
 
 ## Contribute
 

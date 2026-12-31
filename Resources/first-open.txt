@@ -1,0 +1,16 @@
+ISLAND, MADE BY IMMRSV
+
+1. Drag Island onto the Applications folder next to it.
+2. Open Applications and double-click Island.
+
+The first time, macOS says that it could not check Island and does not
+open it. That is because Island does not have Apple's paid signature yet.
+You only have to allow it once:
+
+3. Press Done in that message. Do not press Move to Trash.
+4. Open System Settings, Privacy & Security, and scroll down to Security.
+5. Next to "Island was blocked", press Open Anyway, then confirm.
+
+The island then opens at the top of your screen and says hello.
+
+Help and the code: https://github.com/moedalameh/immrsv-island

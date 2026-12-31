@@ -2,6 +2,21 @@
 
 import Foundation
 
+/// What the person chose, under Settings, General and in the island's own menu.
+enum PowerUse: String, CaseIterable, Identifiable {
+    case automatic, normal, saving
+    var id: String { rawValue }
+    var title: String { switch self { case .automatic: "Automatic"; case .normal: "Normal"; case .saving: "Power saving" } }
+    var icon: String { switch self { case .automatic: "wand.and.stars"; case .normal: "bolt.fill"; case .saving: "leaf.fill" } }
+    var detail: String {
+        switch self {
+        case .automatic: "Everything on. Does less when your Mac needs it."
+        case .normal: "Everything stays on, whatever your Mac is doing."
+        case .saving: "Always does less. Good for a long day without a charger."
+        }
+    }
+}
+
 /// How much Island may use right now. When the Mac runs short of something, what is only nice to have stops first;
 /// whatever you open or are waiting for keeps working.
 @MainActor @Observable
@@ -35,7 +50,7 @@ final class Resources {
     func evaluate() {
         let info = ProcessInfo.processInfo
         var causes: [(Level, String)] = []
-        if let p = power, p.hasBattery, !p.isPlugged, p.level <= 20 { causes.append((p.level <= 10 ? .minimal : .light, "the battery is at \(p.level)%")) }
+        if let p = power, p.hasBattery, !p.isPlugged, p.level <= Settings.shared.savesBelow { causes.append((p.level <= 10 ? .minimal : .light, Settings.shared.savesBelow == 100 && p.level > 20 ? "your Mac is on battery" : "the battery is at \(p.level)%")) }
         if info.isLowPowerModeEnabled { causes.append((.light, "Low Power Mode is on")) }
         if info.thermalState == .critical || info.thermalState == .serious { causes.append((info.thermalState == .critical ? .minimal : .light, "your Mac is hot")) }
         let pressure = Self.memoryPressure
@@ -43,7 +58,14 @@ final class Resources {
         if busyFor >= 2 { causes.append((.light, "the processor is busy")) }
         // The first of the strongest causes.
         let worst = causes.reduce(into: (Level.full, "")) { if $1.0 > $0.0 { $0 = $1 } }
-        let now = held.map { ($0, "it is held for testing") } ?? (Settings.shared.savesResources ? worst : (.full, ""))
+        let now = held.map { ($0, "it is held for testing") } ?? {
+            switch Settings.shared.powerUse {
+            case .automatic: worst
+            case .normal: (.full, "")
+            // Even less when the Mac is in real trouble.
+            case .saving: worst.0 == .minimal ? worst : (.light, "you chose Power saving")
+            }
+        }()
         if now.0 != level { level = now.0 }
         if now.1 != reason { reason = now.1 }
     }

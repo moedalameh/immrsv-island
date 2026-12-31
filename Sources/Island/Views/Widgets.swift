@@ -37,6 +37,7 @@ struct WidgetView: View {
         case .usage: if !model.settings.watchesAgents { off("AI usage is off", "chart.bar.fill") } else if isLarge { LargeUsage(model: model) } else { SmallUsage(model: model) }
         case .clock: if isLarge { LargeClock(isShowing: isLive) } else { SmallClock(isShowing: isLive) }
         case .clipboard: if !model.settings.clipboardEnabled { off("Clipboard is off", "doc.on.clipboard.fill") } else if isLarge { LargeClip(model: model) } else { SmallClip(model: model) }
+        case .devices: DevicesTile(model: model, isLarge: isLarge)
         }
     }
 
@@ -306,7 +307,7 @@ private struct AgentsTile: View {
                                     AgentIcon(kind: a.kind, size: 18)
                                     Text(a.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
                                     Spacer(minLength: 0)
-                                    AgentGlyph(state: a.state, size: 11)
+                                    AgentGlyph(state: a.state, color: a.kind.color, size: 11)
                                 }
                                 .padding(.horizontal, 6).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
                             }
@@ -401,6 +402,54 @@ private struct LargeUsage: View {
             if let note { Text(note).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.5)) }
         }
         .lineLimit(1).frame(maxWidth: .infinity).accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: Devices and storage
+
+/// What is connected to this Mac, with the charge of what tells it, and the storage that is left.
+private struct DevicesTile: View {
+    let model: IslandModel
+    let isLarge: Bool
+    private struct Row: Identifiable { let id: String; let icon: String; let name: String; let detail: String; var isLow = false }
+
+    private var rows: [Row] {
+        // What says how full it is comes first: that is what you look for.
+        model.mac.devices.sorted { ($0.battery != nil ? 0 : 1) < ($1.battery != nil ? 0 : 1) }
+            .map { d in Row(id: d.id, icon: d.icon, name: d.name, detail: d.battery.map { "\($0)%" } ?? ["Connected", "USB", "Display", "Drive"][d.kind == .input ? 0 : d.kind == .usb ? 1 : d.kind == .display ? 2 : 3], isLow: d.battery ?? 100 <= 20) }
+    }
+    private var storageText: String {
+        guard let s = model.mac.storage else { return "–" }
+        return "\(s.free / 1_000_000_000) GB free"
+    }
+    private var used: Double { model.mac.storage.map { 1 - Double($0.free) / Double($0.total) } ?? 0 }
+    private var isFull: Bool { model.mac.storage.map { $0.free < 10_000_000_000 } ?? false }
+
+    var body: some View {
+        Tile {
+            VStack(alignment: .leading, spacing: isLarge ? 9 : 6) {
+                ForEach(rows.prefix(isLarge ? 3 : 1)) { r in line(r.icon, r.name, r.detail, r.isLow ? .red : .white.opacity(0.6)) }
+                if rows.isEmpty { line("cable.connector", "Nothing connected", "", .clear) }
+                if isLarge {
+                    if rows.count > 3 { Text("and \(rows.count - 3) more").font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).padding(.leading, 24) }
+                    Spacer(minLength: 0)
+                }
+                line("internaldrive.fill", "Storage", storageText, isFull ? .orange : .white.opacity(0.6))
+                if isLarge { Meter(value: used, tint: isFull ? .orange : .down).frame(height: 5) }
+            }
+            .padding(.vertical, isLarge ? 13 : 0)
+        }
+        .onAppear { if model.mac.storage == nil { model.mac.look() } }
+        .accessibilityElement(children: .combine)
+    }
+    private func line(_ icon: String, _ name: String, _ detail: String, _ tint: Color) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).frame(width: 16)
+            Text(name).truncationMode(.tail)
+            Spacer(minLength: 4)
+            Text(detail).monospacedDigit().foregroundStyle(tint).layoutPriority(1)
+        }
+        .font(.system(size: 12, weight: .medium)).lineLimit(1)
     }
 }
 

@@ -4,7 +4,7 @@ import SwiftUI
 
 /// What can be on the Home page. Each fills the space it gets, half a column or a whole one, and can be expanded or collapsed there.
 enum HomeWidget: String, CaseIterable, Identifiable {
-    case media, mac, pet, network, timer, agents, usage, clock, clipboard
+    case media, mac, pet, network, timer, agents, usage, clock, clipboard, devices
     var id: String { rawValue }
     static let standard: [HomeWidget] = [.media, .network, .timer]
 
@@ -21,6 +21,7 @@ enum HomeWidget: String, CaseIterable, Identifiable {
         case .usage: "AI usage"
         case .clock: "Clock"
         case .clipboard: "Last copied"
+        case .devices: "Devices and storage"
         }
     }
     @MainActor var icon: String {
@@ -34,6 +35,7 @@ enum HomeWidget: String, CaseIterable, Identifiable {
         case .usage: "chart.bar.fill"
         case .clock: "clock.fill"
         case .clipboard: "doc.on.clipboard.fill"
+        case .devices: "externaldrive.connected.to.line.below.fill"
         }
     }
 }
