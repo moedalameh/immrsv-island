@@ -25,7 +25,7 @@ final class InternetSpeed {
     private var canCheck: Bool { Settings.shared.checksSpeed && network.isOnline && !network.isMetered }
 
     @ObservationIgnored private let network: NetworkMonitor
-    @ObservationIgnored private var recent: [(down: Double, up: Double)] = []
+    @ObservationIgnored private var recent: [(down: Double, up: Double?)] = []
     @ObservationIgnored private var attempt = Date.distantPast
     @ObservationIgnored private var skipped = 0
     @ObservationIgnored private var watchers: Set<String> = []
@@ -76,14 +76,15 @@ final class InternetSpeed {
         isChecking = false; network.isChecking = false
         guard !isRunning, Settings.shared.checksSpeed else { return }
         guard let r else { hasFailed = true; return }
-        ping = r.ping
+        ping = r.ping ?? ping
         // The middle of the last three, so that one odd check does not show.
         recent = (recent + [(r.down, r.up)]).suffix(3)
-        func middle(_ v: [Double]) -> Double { let s = v.sorted(); return s.count == 2 ? (s[0] + s[1]) / 2 : s[s.count / 2] }
-        record(middle(recent.map(\.down)), middle(recent.map(\.up)))
+        func middle(_ v: [Double]) -> Double? { let s = v.sorted(); return s.isEmpty ? nil : s.count == 2 ? (s[0] + s[1]) / 2 : s[s.count / 2] }
+        record(middle(recent.map(\.down)) ?? r.down, middle(recent.compactMap(\.up)))
     }
 
-    private func record(_ d: Double, _ u: Double) {
+    /// Without an upload, the download still counts.
+    private func record(_ d: Double, _ u: Double?) {
         down = d; up = u; checkedAt = .now; hasFailed = false
     }
 
@@ -91,25 +92,11 @@ final class InternetSpeed {
 
     /// At most about 7 MB, on a fast line; much less on a slow one. Many lines are fast for the first megabytes after a pause,
     /// so the download goes on for 2.5 seconds, unless it is done before, and only its last part counts.
-    private static func quick() async -> (down: Double, up: Double, ping: Double)? {
+    private static func quick() async -> (down: Double, up: Double?, ping: Double?)? {
         let d = await Download.run(bytes: 5_000_000, seconds: 2.5, isQuick: true) { _ in }
         guard d > 0 else { return nil }
-        let s = URLSession(configuration: .ephemeral)
-        defer { s.invalidateAndCancel() }
-        var r = URLRequest(url: URL(string: "https://speed.cloudflare.com/__up")!)
-        r.httpMethod = "POST"; r.timeoutInterval = 8
-        func send(_ n: Int) async -> Double? {
-            let t = Date()
-            guard let (_, a) = try? await s.upload(for: r, from: Data(count: n)), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            return Date().timeIntervalSince(t)
-        }
-        // The first opens the connection, the second is the round trip that the third also has to make.
-        guard await send(1) != nil, let trip = await send(1) else { return nil }
-        var bytes = 400_000
-        guard var took = await send(bytes) else { return nil }
-        // Too short to tell on a fast line.
-        if took < 0.5 { bytes = 1_500_000; guard let t = await send(bytes) else { return nil }; took = t }
-        return (d, Double(bytes) * 8 / max(0.005, took - trip) / 1e6, trip * 1000)
+        let u = await Uplink.measure(most: 1_500_000, seconds: 0, total: 2_100_000) { _ in }
+        return (d, u.speed, u.trip.map { $0 * 1000 })
     }
 
     // MARK: The thorough test
@@ -122,7 +109,7 @@ final class InternetSpeed {
             for _ in 0..<4 {
                 let t = Date()
                 var r = URLRequest(url: URL(string: "https://speed.cloudflare.com/__down?bytes=0")!)
-                r.timeoutInterval = 5
+                r.timeoutInterval = 10
                 guard (try? await URLSession.shared.data(for: r)) != nil else { stage = .failed; return }
                 best = min(best, Date().timeIntervalSince(t) * 1000)
             }
@@ -132,39 +119,11 @@ final class InternetSpeed {
             guard d > 0 else { stage = .failed; return }
             down = d
             stage = .up
-            let u = await Self.upload { self.up = $0 }
-            guard u > 0 else { stage = .failed; return }
+            let u = await Uplink.measure(most: 5_000_000, seconds: 6, total: 25_000_000) { self.up = $0 }.speed
             recent = Array(repeating: (d, u), count: 2); attempt = .now
             record(d, u)
-            stage = .done
+            stage = u == nil ? .failed : .done
         }
-    }
-
-    /// Sends chunks one after another and counts only those the server has confirmed. Bytes that merely
-    /// reached the socket buffer would make a slow uplink look fast.
-    private static func upload(progress: (Double) -> Void) async -> Double {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForResource = 10
-        let session = URLSession(configuration: config)
-        defer { session.invalidateAndCancel() }
-        var request = URLRequest(url: URL(string: "https://speed.cloudflare.com/__up")!)
-        request.httpMethod = "POST"
-        var size = 250_000, sent = 0, speed = 0.0
-        var start: Date?
-        let deadline = Date().addingTimeInterval(6)
-        while Date() < deadline, sent < 25_000_000 {
-            let began = Date()
-            guard let (_, r) = try? await session.upload(for: request, from: Data(count: size)),
-                  (r as? HTTPURLResponse)?.statusCode == 200 else { break }
-            let now = Date()
-            // The first chunk only opens the connection.
-            guard let start else { start = now; continue }
-            sent += size
-            speed = Double(sent) * 8 / now.timeIntervalSince(start) / 1e6
-            progress(speed)
-            if now.timeIntervalSince(began) < 0.7 { size = min(size * 2, 5_000_000) }
-        }
-        return speed
     }
 
     // State is confined to the session's serial delegate queue.
@@ -173,6 +132,7 @@ final class InternetSpeed {
         private var lastReport = Date.distantPast
         private var done: CheckedContinuation<Double, Never>?
         private let isQuick: Bool
+        private var seconds = 0.0
         private let progress: @MainActor (Double) -> Void
         init(_ quick: Bool, _ p: @escaping @MainActor (Double) -> Void) { isQuick = quick; progress = p }
 
@@ -186,8 +146,9 @@ final class InternetSpeed {
                 d.done = c
                 let task = s.dataTask(with: URL(string: "https://speed.cloudflare.com/__down?bytes=\(bytes)")!)
                 task.resume()
-                // Connecting is not part of it.
-                q.schedule(after: .init(Date().addingTimeInterval(seconds + (isQuick ? 0.4 : 0)))) { task.cancel() }
+                d.seconds = seconds
+                // Connecting is not part of it, but it has to end some time.
+                q.schedule(after: .init(Date().addingTimeInterval(seconds + 8))) { task.cancel() }
             }
         }
 
@@ -202,6 +163,7 @@ final class InternetSpeed {
         }
         func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
             let now = Date()
+            if got.isEmpty { OperationQueue.current?.schedule(after: .init(now.addingTimeInterval(seconds))) { dataTask.cancel() } }
             got.append((now, (got.last?.total ?? 0) + data.count))
             guard !isQuick, now.timeIntervalSince(got[0].at) > 0.2, now.timeIntervalSince(lastReport) > 0.1 else { return }
             lastReport = now
@@ -211,5 +173,37 @@ final class InternetSpeed {
         func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             done?.resume(returning: mbps(settled: true)); done = nil
         }
+    }
+}
+
+/// How fast this Mac can send. It counts only what the server has confirmed: bytes that merely reached the socket buffer would make a slow line look fast.
+enum Uplink {
+    /// Begins with a piece that a very slow line can carry, and sends larger ones while they are over too soon to tell. Then it goes on for
+    /// `seconds`. When a piece does not arrive in time, what was measured before it stands. `speed` is in Mbps, and `trip` in seconds.
+    static func measure(to url: URL = URL(string: "https://speed.cloudflare.com/__up")!, most: Int, seconds: Double, total: Int, isolation: isolated (any Actor)? = #isolation, progress: (Double) -> Void) async -> (speed: Double?, trip: Double?) {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 10; config.timeoutIntervalForResource = 10
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        func send(_ n: Int) async -> Double? {
+            let t = Date()
+            guard let (_, a) = try? await session.upload(for: request, from: Data(count: n)), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return Date().timeIntervalSince(t)
+        }
+        // The first opens the connection, the second is the round trip that every piece also has to make.
+        guard await send(1) != nil, let trip = await send(1) else { return (nil, nil) }
+        let end = Date().addingTimeInterval(seconds)
+        var size = 20_000, all = 0, sent = 0, time = 0.0, speed: Double?
+        while all < total, let took = await send(size) {
+            // A round trip is never the same twice, so a piece cannot have taken no time at all.
+            let carried = max(took - trip, took * 0.1)
+            all += size; sent += size; time += carried
+            speed = Double(sent) * 8 / time / 1e6
+            if carried >= 0.3 { progress(speed!) }
+            if carried < 0.8, size < most { size = min(size * 5, most); sent = 0; time = 0 } else if Date() >= end { break }
+        }
+        return (speed, trip)
     }
 }
