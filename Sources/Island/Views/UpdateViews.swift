@@ -81,7 +81,7 @@ struct UpdateSection: View {
             Text("This takes a few seconds. Then Island starts again.")
         } else if let r = updates.available {
             if !r.news.isEmpty { Text(r.news) }
-            Text("You have \(updates.current.version). Island starts again, so a running timer, the shelf and clipboard history begin anew.")
+            Text("You have \(updates.current.version). Island starts again, with your clipboard, shelf and timer as they were.")
         } else if updates.stage == .checking {
             Text("Checking…")
         } else if let at = updates.checkedAt {

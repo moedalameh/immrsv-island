@@ -85,7 +85,6 @@ final class IslandStage: NSView, NSMenuItemValidation {
 
         // Behind everything the island shows.
         clip.layer?.addSublayer(world.layer)
-        world.onFlight = { [weak self] in self?.makeWay(for: $0) }
 
         let notch = model.notch.height
         let w = Self.compactWidth
@@ -167,9 +166,10 @@ final class IslandStage: NSView, NSMenuItemValidation {
     private func observeTheme() {
         withObservationTracking {
             world.show(model.showsWorld ? model.theme : nil, moves: Resources.shared.level == .full, rests: model.settings.powerUse != .normal, again: model.previews)
-            // Words take the place of what is in the sky.
+            // The holiday's own words need their room as well.
             let hasWords = model.theme?.hasWords == true
-            world.open(model.isLeftFree ? .free : .words, model.isRightFree ? (hasWords ? .words : .free) : model.isRightJustPet ? .taken : .words, at: model.notch.width / 2 + 17, isOpen: model.phase == .open || model.alert?.style == .below)
+            world.arrange(model.isLeftFree ? .free : .taken, model.isRightFree && !hasWords ? .free : .taken,
+                          in: model.phase == .open ? .open : model.alert?.style == .below ? .message : .closed, notch: model.notch.width / 2, edge: model.size.width / 2)
         } onChange: { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.observeTheme() } } }
     }
 
@@ -270,12 +270,6 @@ final class IslandStage: NSView, NSMenuItemValidation {
         CATransaction.commit()
         applyLight()
         controller.updateNumberKeys()
-    }
-
-    /// What is written beside the notch steps back while something passes there.
-    private func makeWay(for time: Double) {
-        guard let l = wings.subviews.first?.layer else { return }
-        l.add(HolidayWorld.aside(time, to: 0), forKey: "makeWay")
     }
 
     func petGaze() { for s in [pet] + (model.settings.home.contains(.pet) ? [pages[.home]!] : []) where s.isActive { s.firstPet?.gaze() } }

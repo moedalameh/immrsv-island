@@ -132,7 +132,7 @@ page("mac", "Your Mac in Island", "Power, connections, devices, sound, camera an
 # ---------------------------------------------------------------- Inside
 page("inside", "Inside Island", "Home with widgets, clipboard history, a shelf for files, internet speed and dev servers.", head("Point at the notch and it opens", "Swipe with two fingers to go from one page to the next.")
  + row("Home", "Put on it what you like, in the size you like.", "f01-home", "f09-edit")
- + row("Clipboard", "The last 40 things you copied. Gone when Island quits.", "i01-list")
+ + row("Clipboard", "The last 40 things you copied, also after a restart.", "i01-list")
  + row("Shelf", "Drag a file to the notch, and pick it up again in another app.", "j03-files")
  + row("Network", "How fast your internet is, and which app is using it.", "k01-network")
  + row("Dev servers", "For developers: what is running on your Mac, one click from the browser.", "l01-servers")
@@ -150,7 +150,7 @@ page("pets", "Pets in Island", "Leo the cat and Putchy the dog live at your notc
 
 # ---------------------------------------------------------------- Holidays
 days = [("m01-newYear", "New Year", "Fireworks over the city, the hours left, and the new year on its own legs."), ("m02-valentine", "Valentine's Day", "Hearts in the air, a tandem, and Cupid."), ("m03-ramadan", "Ramadan", "Lanterns, a caravan, and the drummer before dawn. With the day of the month."), ("m04-eidFitr", "Eid al-Fitr", "A Ferris wheel, kites and balloons."), ("m05-easter", "Easter", "A bunny that hides eggs, a hen and her chicks."), ("m06-orthodoxEaster", "Orthodox Easter", "Candles, a white church, and red eggs that meet."), ("m07-eidAdha", "Eid al-Adha", "Sheep and camels in the dunes."), ("m08-halloween", "Halloween", "Ghosts, bats, and a witch on her broom."), ("m09-christmas", "Christmas", "Falling snow, a snowmobile, and Santa.")]
-page("holidays", "Holidays in Island", "On a holiday there is a little world beside your notch, all day long.", head("A little world beside the notch", "It is there all day, and now and then someone passes by. Pick the holidays that are yours.")
+page("holidays", "Holidays in Island", "On a holiday there is a little world beside your notch, all day long.", head("A little world beside the notch", "It is there all day, and now and then someone passes by. It makes room for everything else. Pick the holidays that are yours.")
  + '<div class="days">' + "".join(f"<figure>{pic(f)}<figcaption><h2>{t}</h2><p>{w}</p></figcaption></figure>" for f, t, w in days) + "</div>"
  + '<p class="note">Ramadan and Eid follow the Umm al-Qura calendar, which can differ from your country by a day.</p>'
  + follow("download", "Get Island"))
@@ -176,7 +176,7 @@ cd immrsv-island && ./setup.sh</code></pre><button class="btn line" data-copy="c
 def text(title, *lines): return f'<section class="row"><div><h2>{title}</h2></div><ul>{"".join(f"<li>{l}</li>" for l in lines)}</ul></section>'
 page("privacy", "Privacy in Island", "What Island reads, what it sends, and what is off until you turn it on.", head("It asks first", "No account and no tracking. Nothing about you goes to IMMRSV or anyone else.")
  + text("Off until you turn it on", "Following your AI agents", "Clipboard history", "What Music or Spotify plays", "Checking your internet speed by itself", "Opening when you log in")
- + text("Never leaves your Mac", "What you copy. It is kept in memory only, and what password managers mark as secret is skipped.", "What your agents write, your files, your pet and your settings.", "That a camera or microphone is on. Island only sees that, and uses neither.")
+ + text("Never leaves your Mac", "What you copy. The last 40 things are saved on your Mac, and what password managers mark as secret is skipped. Turning it off deletes them.", "What your agents write, your files, your pet and your settings.", "That a camera or microphone is on. Island only sees that, and uses neither.")
  + text("When it goes online", "Album covers, from Spotify.", "Speed tests, with Cloudflare.", "Once a day, to ask GitHub if there is a newer version. You can turn that off.", "They see your IP address, as any website does. For your Claude usage, Claude's own command asks Anthropic.")
  + row("Updates", "When there is one, an Update button appears next to the gear. Nothing is installed until you press it.", "f10-update"))
 

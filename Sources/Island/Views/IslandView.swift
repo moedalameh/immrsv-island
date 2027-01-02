@@ -19,8 +19,8 @@ struct WingsView: View {
                 .frame(width: model.side)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Room for the ground of the holiday.
-        .offset(y: model.showsWorld ? -2.5 : 0)
+        // Room for the ground of the holiday (`HolidayWorld.strip`).
+        .offset(y: model.showsWorld ? -3 : 0)
         // The same spring as the island, so what is in a side stays in its middle.
         .animation(.spring(duration: 0.36, bounce: 0.08), value: model.side)
     }
@@ -147,7 +147,7 @@ struct AlertView: View {
                 }
                 .padding(.horizontal, 10).frame(width: alert.wing)
             }
-            .font(.system(size: 12, weight: .semibold)).frame(height: model.notch.height)
+            .font(.system(size: 12, weight: .semibold)).frame(height: model.notch.height).offset(y: model.showsWorld ? -3 : 0)
         case .below:
             // What it is on the left, how it went on the right, and what it says under the notch.
             VStack(spacing: 0) {

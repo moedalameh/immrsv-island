@@ -241,6 +241,7 @@ struct SettingsView: View {
             }
             Section("Clipboard") {
                 PermissionToggle(permission: .clipboard)
+                Toggle(isOn: $s.keepsClipboard) { Text("Keep it when Island quits"); Text("Also after an update or a restart of your Mac. Saved in a folder that only your account can read. Turning this off deletes it there.") }.disabled(!s.clipboardEnabled)
             }
         case .shortcuts:
             Section { Toggle("Use keyboard shortcuts", isOn: $s.usesShortcuts) }

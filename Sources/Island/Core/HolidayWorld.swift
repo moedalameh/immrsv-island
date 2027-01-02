@@ -139,25 +139,30 @@ final class HolidayWorld {
     /// How much taller it makes the open island. The closed one stays as high as the notch.
     static let drop: CGFloat = 18
 
+    /// All that is left of the world under something to read, and how high it may be where a page or a message is above it.
+    /// Nothing of it is ever behind words, icons or pictures: `WingsView` and `AlertView` keep out of the strip, the world out of the rest.
+    static let strip: CGFloat = 6, sill: CGFloat = 27
+
     let layer = CALayer()
-    /// Something passes what is beside the notch, for this many seconds.
-    var onFlight: ((Double) -> Void)?
 
     private var holiday: Holiday?
-    private var parts: [CALayer] = [], sky = CALayer(), body = CALayer(), left = CALayer(), right = CALayer(), acts = CALayer()
+    private var parts: [CALayer] = [], scenery: [CALayer] = [], sky = CALayer(), body = CALayer(), left = CALayer(), right = CALayer(), acts = CALayer()
+    /// Each side has its own half of the world, which becomes small by itself: what is behind the visitors, and what is before them.
+    private var halves: [(side: CGFloat, zoom: CALayer)] = []
+    private var small: CGFloat = 1
     private var sketch = Sketch { _ in 4 }
     private var life: Task<Void, Never>?
     private var key: (holiday: Holiday?, moves: Bool, rests: Bool, again: Int) = (nil, false, false, 0)
-    private var isOpen = false
-    private var talls: [(layer: CALayer, full: CATransform3D, fit: CGFloat)] = []
-    /// Night behind what is written beside the notch.
-    private let shades = [CAGradientLayer(), CAGradientLayer()]
+    private var place = Place.closed, sides = (left: Side.free, right: Side.free)
+    /// Black above the strip on the left and the right, and above the sill.
+    private let covers = [CAGradientLayer(), CAGradientLayer(), CAGradientLayer()]
 
     init() {
         layer.zPosition = -1
-        for (i, s) in shades.enumerated() {
-            s.frame = CGRect(x: i == 0 ? -Sketch.reach : 0, y: -40, width: Sketch.reach, height: 36)
-            s.colors = [CGColor(gray: 0, alpha: 0.92), CGColor(gray: 0, alpha: 0.92), CGColor(gray: 0, alpha: 0)]; s.locations = [0, 0.84, 1]
+        for (i, s) in covers.enumerated() {
+            let low = i == 2 ? Self.sill : Self.strip, wide = i == 2 ? 2 * Sketch.reach : Sketch.reach
+            s.frame = CGRect(x: i == 1 ? 0 : -Sketch.reach, y: -80, width: wide, height: 80 - low)
+            s.colors = [CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 0)]; s.locations = [0, NSNumber(value: 1 - 1.5 / Double(80 - low)), 1]
             s.zPosition = 1; s.opacity = 0
             layer.addSublayer(s)
         }
@@ -199,60 +204,101 @@ final class HolidayWorld {
         if let spring, old.y != y { layer.addAdditive("position", from: NSValue(point: CGPoint(x: 0, y: old.y - y)), duration: spring.duration, bounce: spring.bounce) }
     }
 
-    /// What there is beside the notch: nothing, so the sky shows, or something to read, which nothing may stand behind.
-    enum Side { case free, taken, words }
-    /// `x` is where the moon is.
-    func open(_ l: Side, _ r: Side, at x: CGFloat, isOpen: Bool) {
-        self.isOpen = isOpen
-        let isLeftFree = l == .free, isRightFree = r == .free
-        CATransaction.begin(); CATransaction.setAnimationDuration(0.3); CATransaction.setDisableActions(sky.speed == 0)
-        left.opacity = isLeftFree && !isOpen ? 1 : 0
-        right.opacity = isRightFree && !isOpen ? 1 : 0
-        shades[0].opacity = l == .words && !isOpen ? 1 : 0
-        shades[1].opacity = r == .words && !isOpen ? 1 : 0
-        // What stands behind words becomes small enough to stay below them.
-        for t in talls where abs(t.layer.position.x) > 80 {
-            let isSmall = !isOpen && (t.layer.position.x < 0 ? l : r) == .words
-            t.layer.transform = isSmall ? CATransform3DScale(t.full, t.fit, t.fit, 1) : t.full
+    /// What there is beside the notch: nothing, so the whole world shows, or anything at all, a pet too, which the world makes room for.
+    enum Side { case free, taken }
+    enum Place { case closed, message, open }
+    /// `notch` and `edge` are how far the notch and the closed island reach from the middle.
+    func arrange(_ l: Side, _ r: Side, in place: Place, notch: CGFloat, edge: CGFloat) {
+        self.place = place; sides = (l, r)
+        let isClosed = place == .closed, isSmall = [isClosed && l == .taken, isClosed && r == .taken]
+        // Out of the way before the words are there, and back only after they have gone.
+        func change(_ makesRoom: Bool, isStill: Bool = false, _ set: () -> Void) {
+            CATransaction.begin(); CATransaction.setDisableActions(isStill)
+            CATransaction.setAnimationDuration(makesRoom ? 0.16 : 0.5)
+            CATransaction.setAnimationTimingFunction(makesRoom ? CAMediaTimingFunction(name: .easeOut) : CAMediaTimingFunction(controlPoints: 0.75, 0, 0.3, 1))
+            set(); CATransaction.commit()
         }
-        CATransaction.commit()
+        for (i, c) in covers.enumerated() { let on = i == 2 ? !isClosed : isSmall[i]; change(on) { c.opacity = on ? 1 : 0 } }
+        for h in halves {
+            guard isSmall[h.side < 0 ? 0 : 1] else { change(false) { h.zoom.transform = CATransform3DIdentity }; continue }
+            // Wide enough for the longest message, from the notch outwards.
+            var t = CATransform3DMakeScale(max(small, (edge - notch + 8) / Sketch.reach), small, 1)
+            t.m41 = h.side * (notch - 2)
+            change(true) { h.zoom.transform = t }
+        }
+        for (s, side) in [(left, l), (right, r)] { let on = isClosed && side == .free; change(!on, isStill: sky.speed == 0) { s.opacity = on ? 1 : 0 } }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        body.position.x = x
+        body.position.x = notch + 17
+        letIn()
         CATransaction.commit()
+    }
+    /// Visitors only come where nothing else is.
+    private var hasRoom: Bool { place == .open || place == .closed && (sides.left == .free || sides.right == .free) }
+    private func letIn() {
+        acts.isHidden = !hasRoom
+        guard place == .closed, hasRoom, sides.left != sides.right else { acts.mask = nil; return }
+        let m = CALayer(); m.backgroundColor = .black
+        m.frame = CGRect(x: sides.left == .taken ? 0 : -Sketch.reach, y: -80, width: Sketch.reach, height: 90)
+        acts.mask = m
     }
 
     private func build(_ new: Holiday?, moves: Bool) {
         holiday = new
-        let old = (layer.sublayers ?? []).filter { l in !shades.contains { $0 === l } }
+        let old = (layer.sublayers ?? []).filter { l in !covers.contains { $0 === l } }
         // Nothing fades in a layer that stands still.
         for l in old where l.speed == 0 { l.removeFromSuperlayer() }
         CATransaction.begin(); CATransaction.setAnimationDuration(0.35)
         old.forEach { $0.opacity = 0 }
         CATransaction.commit()
         Task { try? await Task.sleep(for: .seconds(0.4)); old.forEach { $0.removeFromSuperlayer() } }
-        parts = []; talls = []
+        parts = []; halves = []; scenery = []
         guard let new else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         let k = Sketch(ground: new.ground)
         sketch = k
-        let glow = CAGradientLayer(), back = CALayer(), front = CALayer(), air = CALayer()
+        let glow = CAGradientLayer()
         sky = CALayer(); body = CALayer(); left = CALayer(); right = CALayer(); acts = CALayer()
         // Night to black well before the notch, which has to stay one with the island.
         glow.frame = CGRect(x: -Sketch.reach, y: -25, width: 2 * Sketch.reach, height: 25)
         glow.colors = [k.c(new.dusk, 0), k.c(new.dusk, 0.5), k.c(new.dusk, 0.95)]
-        for l in [glow, sky, back, acts, front, air] { layer.addSublayer(l) }
+        layer.addSublayer(glow); layer.addSublayer(sky)
         sky.addSublayer(left); sky.addSublayer(right); right.addSublayer(body)
         left.opacity = 0; right.opacity = 0
         body.position.y = -21; body.transform = CATransform3DMakeScale(0.82, 0.82, 1)
-        new.draw(k, back: back, front: front, air: air, left: left, right: right, body: body)
-        parts = [sky, back, front, air]
-        talls = (back.sublayers ?? []).filter { !($0 is CAShapeLayer) }.compactMap {
-            let top = -Self.extent($0).minY * $0.transform.m22, room = 11 + $0.position.y
-            return top > room ? ($0, $0.transform, max(0.5, room / top)) : nil
+        parts = [sky]
+        var fronts: [CALayer] = [], top: CGFloat = 1
+        for side in [-1, 1] as [CGFloat] {
+            let back = CALayer(), front = CALayer(), air = CALayer(), isFirst = side < 0
+            // The sky is there once, and the ground twice, so that each half can be drawn over its edge in the middle.
+            new.draw(k, back: back, front: front, air: air, left: isFirst ? left : CALayer(), right: isFirst ? right : CALayer(), body: isFirst ? body : CALayer())
+            for l in [back, front, air] { Self.keep(side, of: l) }
+            top = max(top, -min(Self.extent(back).minY, Self.extent(front).minY))
+            for l in [back, front] { Self.settle(l); if moves { rise(l) } }
+            layer.addSublayer(half(side, [back])); fronts.append(half(side, [front, air]))
+            parts += [back, front, air]; scenery += [back, front]
         }
-        for l in [back, front, left, right] { Self.settle(l, but: talls.map(\.layer)) }
-        if moves { for l in [back, front] { rise(l) } }
+        layer.addSublayer(acts); fronts.forEach(layer.addSublayer)
+        small = min(1, Self.strip / top)
+        for l in [left, right] { Self.settle(l) }
         CATransaction.commit()
+    }
+    private func half(_ side: CGFloat, _ l: [CALayer]) -> CALayer {
+        let clip = CALayer(), zoom = CALayer()
+        clip.masksToBounds = true; clip.anchorPoint = .zero
+        clip.bounds = CGRect(x: side < 0 ? -Sketch.reach : 0, y: -80, width: Sketch.reach, height: 90); clip.position = clip.bounds.origin
+        clip.addSublayer(zoom); l.forEach(zoom.addSublayer)
+        halves.append((side, zoom))
+        return clip
+    }
+    /// Without what never comes to this side.
+    private static func keep(_ side: CGFloat, of l: CALayer) {
+        for s in l.sublayers ?? [] {
+            var xs = [s.position.x]
+            for a in (s.animationKeys() ?? []).compactMap({ s.animation(forKey: $0) as? CAKeyframeAnimation }) {
+                if a.keyPath == "position" { xs = (a.values ?? []).compactMap { ($0 as? NSValue)?.pointValue.x } } else if a.keyPath == "position.x" { xs = (a.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.map { CGFloat($0) } }
+            }
+            if !xs.isEmpty, xs.allSatisfy({ $0 * side < -70 }) { s.removeFromSuperlayer() }
+        }
     }
     /// The space that a drawing takes, seen from its own origin. Not what moves, such as smoke.
     private static func extent(_ l: CALayer) -> CGRect {
@@ -261,7 +307,7 @@ final class HolidayWorld {
         return r
     }
     /// The window server draws every layer again whenever a snowflake moves in front of it, so what never moves becomes one picture.
-    private static func settle(_ l: CALayer, but alone: [CALayer] = []) {
+    private static func settle(_ l: CALayer) {
         func isStill(_ s: CALayer) -> Bool { s.animationKeys()?.isEmpty != false && (s.sublayers ?? []).allSatisfy(isStill) }
         var run: [CALayer] = []
         func merge() {
@@ -272,7 +318,7 @@ final class HolidayWorld {
             for s in run { one.addSublayer(s) }
         }
         for s in l.sublayers ?? [] {
-            if alone.contains(where: { $0 === s }) { merge(); settle(s) } else if isStill(s) { run.append(s) } else { merge(); settle(s) }
+            if isStill(s) { run.append(s) } else { merge(); settle(s) }
         }
         merge()
     }
@@ -307,7 +353,7 @@ final class HolidayWorld {
     @discardableResult
     func play(_ act: Act) -> Double {
         // The pages of the open island are where the sky was.
-        guard !(act.flies && isOpen) else { return 0 }
+        guard hasRoom, !(act.flies && place == .open) else { return 0 }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         let turned = act.turns && Bool.random(), ground = sketch.ground
         let k = Sketch(ground: turned ? { ground(-$0) } : ground)
@@ -316,9 +362,7 @@ final class HolidayWorld {
         acts.addSublayer(k.stage)
         let time = act.play(k)
         CATransaction.commit()
-        // It passes behind what is written beside the notch, which makes way for it.
-        if !isOpen { onFlight?(time); for s in shades where s.opacity > 0 { s.add(Self.aside(time, to: 0), forKey: "aside") } }
-        if act.walks { for l in [parts[1], parts[2]] { l.add(Self.aside(time, to: 0.42, edge: 0.06), forKey: "aside") } }
+        if act.walks { for l in scenery { l.add(Self.aside(time, to: 0.42, edge: 0.06), forKey: "aside") } }
         let stage = k.stage
         Task {
             try? await Task.sleep(for: .seconds(time))

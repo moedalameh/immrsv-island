@@ -58,7 +58,7 @@ check() {
 
 KEYS="agents:watchesAgents ask-claude-usage:asksUsage music:showsMusic open-at-login:openAtLogin dev-servers:listsServers power-alerts:powerAlerts network-alerts:networkAlerts
 audio-alerts:audioAlerts device-alerts:deviceAlerts volume-alerts:volumeAlerts recording-alerts:recordingAlerts health-alerts:healthAlerts language-alerts:languageAlerts
-shortcuts:usesShortcuts shelf-on-drag:shelfOnDrag open-on-hover:openOnHover speeds-by-notch:showSpeeds speeds-in-bits:useBits clipboard-history:clipboardEnabled copy-alerts:copyAlerts
+shortcuts:usesShortcuts shelf-on-drag:shelfOnDrag open-on-hover:openOnHover speeds-by-notch:showSpeeds speeds-in-bits:useBits clipboard-history:clipboardEnabled keep-clipboard:keepsClipboard copy-alerts:copyAlerts
 track-alerts:trackAlerts agents-by-notch:showAgents agent-alerts:agentAlerts edge-light:edgeLight pet-by-notch:petByNotch
 pet-reminders:petReminders check-speed:checksSpeed check-updates:checksUpdates trackpad-taps:haptics"
 WIDGETS="media mac pet network timer agents usage clock clipboard devices"
@@ -119,8 +119,8 @@ install() {
 uninstall() {
   [ -d "$APP" ] || { echo "ok: Island is not installed"; return 0; }
   [ "$(id_of "$APP")" = $ID ] || { echo "fail: $APP is a different app with the same name. Nothing was removed."; return 1; }
-  stop; rm -rf "$APP"
-  echo "ok: Island was removed. Settings, pets and add-ons are kept, for if it comes back. To remove those too: defaults delete $ID"
+  stop; rm -rf "$APP" "$HOME/Library/Application Support/Island/Clipboard"
+  echo "ok: Island was removed, and the clipboard history with it. Settings, pets and add-ons are kept, for if it comes back. To remove those too: defaults delete $ID"
 }
 
 case "${1:-}" in

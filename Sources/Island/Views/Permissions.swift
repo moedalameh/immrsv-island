@@ -23,7 +23,7 @@ enum Permission: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .agents: "Shows what Claude, Codex, Gemini and others work on, when they need you and how much of your plan is used. Reads the session files and logs they keep on this Mac, with chat titles and last messages, and sees which run in a terminal. Every few minutes Claude's own command asks Anthropic for your usage. Island sends nothing."
-        case .clipboard: "The last 40 things you copy, in memory only, until Island quits. What password managers mark as secret is skipped."
+        case .clipboard: "The last 40 things you copy, saved on this Mac only. When it is full, the oldest makes room. What password managers mark as secret is skipped. Turning it off deletes all of it."
         case .music: "From Spotify and Music. macOS asks you too, the first time. Album covers come from Spotify's servers, which see your IP address."
         case .speed: "A short test with Cloudflare, about 3 to 7 MB each time: every minute while the speed is on screen, every 10 minutes otherwise. Not on a hotspot or while you are away. Cloudflare sees your IP address."
         case .login: "Island starts when you log in to this Mac."
@@ -33,7 +33,7 @@ enum Permission: String, CaseIterable, Identifiable {
     var brief: String {
         switch self {
         case .agents: "Reads their session files on this Mac. Claude's own command asks Anthropic for your usage."
-        case .clipboard: "The last 40 things you copy, in memory only. Marked passwords are skipped."
+        case .clipboard: "The last 40 things you copy, saved on this Mac only. Marked passwords are skipped."
         case .music: "From Spotify and Music. Covers come from Spotify, which sees your IP address."
         case .speed: "Tests of 3 to 7 MB, every 1 to 10 minutes, with Cloudflare, which sees your IP address."
         case .login: "Island starts when you log in to this Mac."

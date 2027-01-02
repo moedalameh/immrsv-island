@@ -151,12 +151,12 @@ final class IslandModel {
     /// What you did not allow does not run at all, and stops the moment you turn it off.
     private func followSwitches() {
         let on = withObservationTracking {
-            (agents: settings.watchesAgents, usage: settings.asksUsage, clipboard: settings.clipboardEnabled, music: settings.showsMusic, speed: settings.checksSpeed,
+            (agents: settings.watchesAgents, usage: settings.asksUsage, clipboard: settings.clipboardEnabled, keeps: settings.keepsClipboard, music: settings.showsMusic, speed: settings.checksSpeed,
              // Not before the welcome has said that it does.
              updates: settings.checksUpdates && settings.hasChosen)
         } onChange: { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.followSwitches() } } }
         agents.asksClaude = on.agents && on.usage
-        agents.watch(on.agents); clipboard.watch(on.clipboard); media.watch(on.music); Updates.shared.watch(on.updates)
+        agents.watch(on.agents); clipboard.watch(on.clipboard, keeps: on.keeps); media.watch(on.music); Updates.shared.watch(on.updates)
         if checkedSpeed, !on.speed { speed.forget() }
         checkedSpeed = on.speed
     }
@@ -227,7 +227,6 @@ final class IslandModel {
     /// The sides of the notch where nothing else is: the holiday's sky shows there.
     var isLeftFree: Bool { alert == nil && !hasActivity && !showsAgents && !settings.showSpeeds && note == nil }
     var isRightFree: Bool { !isRightWritten && !showsPet }
-    var isRightJustPet: Bool { !isRightWritten && showsPet }
     private var isRightWritten: Bool { alert != nil || showsAgents || media.isPlaying && timer.isActive || settings.showSpeeds && hasActivity || isNoteRight }
     /// What an add-on says beside the notch, on the side that has room: none when both are taken.
     var note: AddOnContent.Note? {

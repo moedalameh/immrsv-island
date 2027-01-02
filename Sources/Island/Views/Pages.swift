@@ -58,7 +58,7 @@ struct ClipboardPage: View {
             if !Settings.shared.clipboardEnabled {
                 TurnOnPage(permission: .clipboard)
             } else if store.items.isEmpty {
-                EmptyState(icon: "doc.on.clipboard", title: "Nothing copied yet", detail: "Copy text, links, images or files and they appear here.\nHistory stays in memory and clears when Island quits.")
+                EmptyState(icon: "doc.on.clipboard", title: "Nothing copied yet", detail: "Copy text, links, images or files and they appear here.\nThe last 40 stay, on this Mac only.")
             } else {
                     ScrollView {
                         LazyVStack(spacing: 2) {

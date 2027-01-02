@@ -7,10 +7,12 @@ struct ClipItem: Identifiable {
     enum Content {
         case text(String), link(URL), color(String, Color), image(Data, NSPasteboard.PasteboardType, NSImage, CGSize), files([URL])
     }
-    let id = UUID()
+    var id = UUID()
     let content: Content
     let sourceName: String?
     let sourceIcon: NSImage?
+    /// Its bundle identifier, to find the icon again.
+    var sourceApp: String?
     var date = Date()
     var isPinned = false
 
@@ -36,16 +38,73 @@ struct ClipItem: Identifiable {
     }
 }
 
-/// Clipboard history, only while you allow it. It lives in memory only and is gone when Island quits or you turn it off.
+extension ClipItem {
+    /// What it holds, as it is saved.
+    var data: Data {
+        switch content {
+        case .text(let s): Data(s.utf8)
+        case .link(let u): Data(u.absoluteString.utf8)
+        case .color(let hex, _): Data(hex.utf8)
+        case .image(let d, _, _, _): d
+        case .files(let f): (try? JSONEncoder().encode(f.map(\.path))) ?? Data()
+        }
+    }
+    var bytes: Int {
+        switch content { case .text(let s): s.utf8.count; case .image(let d, _, _, _): d.count; default: 0 }
+    }
+    var clip: ClipFolder.Clip {
+        var type: String?
+        let kind: ClipFolder.Clip.Kind = switch content {
+        case .text: .text
+        case .link: .link
+        case .color: .color
+        case .image(_, let t, _, _): { type = t.rawValue; return .image }()
+        case .files: .files
+        }
+        return .init(id: id, kind: kind, type: type, source: sourceName, app: sourceApp, date: date, isPinned: isPinned)
+    }
+    init?(_ c: ClipFolder.Clip, _ d: Data) {
+        let s = String(decoding: d, as: UTF8.self), content: Content
+        switch c.kind {
+        case .text: content = .text(s)
+        case .link: guard let u = URL(string: s) else { return nil }; content = .link(u)
+        case .color: guard let v = Self.color(s) else { return nil }; content = .color(s, v)
+        case .image: guard let i = Self.image(d, .init(c.type ?? "")) else { return nil }; content = i
+        case .files: guard let f = try? JSONDecoder().decode([String].self, from: d), !f.isEmpty else { return nil }; content = .files(f.map { URL(filePath: $0) })
+        }
+        let app = c.app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+        self.init(id: c.id, content: content, sourceName: c.source, sourceIcon: app.map { NSWorkspace.shared.icon(forFile: $0.path).thumbnail(18) }, sourceApp: c.app, date: c.date, isPinned: c.isPinned)
+    }
+    static func image(_ d: Data, _ type: NSPasteboard.PasteboardType) -> Content? {
+        guard let img = NSImage(data: d) else { return nil }
+        let px = img.representations.first.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) } ?? img.size
+        return .image(d, type, img.thumbnail(64), px)
+    }
+    static func color(_ s: String) -> Color? {
+        guard s.count == 7, s.hasPrefix("#"), s.dropFirst().allSatisfy(\.isHexDigit), let v = UInt32(s.dropFirst(), radix: 16) else { return nil }
+        return Color(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255)
+    }
+}
+
+/// Clipboard history, only while you allow it. It is saved on this Mac, so it is still there after an update or a restart (`ClipFolder`),
+/// and gone the moment you turn it off. `Cap` says how much of it there is.
 @MainActor @Observable
 final class ClipboardStore {
-    private(set) var items: [ClipItem] = []
+    private(set) var items: [ClipItem] = [] { didSet { save() } }
     @ObservationIgnored var onCopy: ((ClipItem) -> Void)?
     @ObservationIgnored private let pb = NSPasteboard.general
     @ObservationIgnored private var count = 0
     @ObservationIgnored private var timer: Timer?
 
-    private static let limit = 40
+    /// `ISLAND_CLIPBOARD` is another place, for a test. Only the real Island uses the real one.
+    @ObservationIgnored private let folder = ClipFolder(ProcessInfo.processInfo.environment["ISLAND_CLIPBOARD"].map { URL(filePath: $0) }
+        ?? (Bundle.main.bundleIdentifier == "com.moe.island" ? URL.applicationSupportDirectory.appending(path: "Island/Clipboard") : URL.temporaryDirectory.appending(path: "Island-clipboard-\(ProcessInfo.processInfo.processIdentifier)")))
+    @ObservationIgnored private var keeps = false
+    /// What is on disk has been read. Nothing is written before that, or it would be lost.
+    @ObservationIgnored private var hasLoaded = false
+    @ObservationIgnored private var saved: Set<UUID> = []
+    @ObservationIgnored private var isSaving = false
+
     private static let maxImageBytes = 20_000_000
     /// Password managers mark secrets with these types (nspasteboard.org).
     private static let hidden: Set<String> = [
@@ -54,7 +113,13 @@ final class ClipboardStore {
     ]
     private static let ignoredApps: Set<String> = ["com.bitwarden.desktop", "com.apple.Passwords", "com.apple.keychainaccess", "com.1password.1password"]
 
-    func watch(_ on: Bool) {
+    /// `keeps`: also after Island quits.
+    func watch(_ on: Bool, keeps wanted: Bool) {
+        let keep = on && wanted
+        if keep != keeps || !keep {
+            keeps = keep; saved = []; hasLoaded = false
+            if keep { load() } else { folder.erase() }
+        }
         guard on != (timer != nil) else { return }
         timer?.invalidate(); timer = nil
         guard on else { items = []; return }
@@ -66,6 +131,41 @@ final class ClipboardStore {
         timer = t
     }
 
+    private func load() {
+        let folder = folder
+        Task {
+            // Pictures take a moment.
+            let old = await Task.detached { folder.load().compactMap { c, d in ClipItem(c, d) } }.value
+            guard keeps, !hasLoaded else { return }
+            saved = Set(old.map(\.id)); hasLoaded = true
+            // What was copied in the meantime is newer.
+            let all = items + old.filter { o in !items.contains { $0.matches(o) } }
+            items = all.filter(\.isPinned) + all.filter { !$0.isPinned }
+            trim()
+        }
+    }
+
+    /// Once for everything that changes in one go: an item that moves is out of the list for a moment, and must not lose its file.
+    private func save() {
+        guard keeps, hasLoaded, !isSaving else { return }
+        isSaving = true
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.write() } }
+    }
+    private func write() {
+        isSaving = false
+        guard keeps, hasLoaded else { return }
+        let new = items.filter { !saved.contains($0.id) }
+        saved = Set(items.map(\.id))
+        folder.save(items.map(\.clip), new: Dictionary(uniqueKeysWithValues: new.map { ($0.id, $0.data) }))
+    }
+    /// Island quits.
+    func finish() { if isSaving { write() }; folder.finish() }
+
+    private func trim() {
+        let gone = Cap.over(items.map { .init(date: $0.date, isPinned: $0.isPinned, bytes: $0.bytes) })
+        if !gone.isEmpty { items = items.indices.filter { !gone.contains($0) }.map { items[$0] } }
+    }
+
     private func poll() {
         guard pb.changeCount != count else { return }
         count = pb.changeCount
@@ -74,7 +174,7 @@ final class ClipboardStore {
         let app = NSWorkspace.shared.frontmostApplication
         if let id = app?.bundleIdentifier, Self.ignoredApps.contains(id) { return }
         guard let content = read(types) else { return }
-        let item = ClipItem(content: content, sourceName: app?.localizedName, sourceIcon: app?.icon?.thumbnail(18))
+        let item = ClipItem(content: content, sourceName: app?.localizedName, sourceIcon: app?.icon?.thumbnail(18), sourceApp: app?.bundleIdentifier)
         insert(item)
         onCopy?(item)
     }
@@ -87,29 +187,21 @@ final class ClipboardStore {
         if let s = pb.string(forType: .string) {
             let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty, s.utf8.count < 1_000_000 else { return nil }
-            if let c = Self.color(t) { return .color(t, c) }
+            if let c = ClipItem.color(t) { return .color(t, c) }
             if t.hasPrefix("http://") || t.hasPrefix("https://"), !t.contains(where: \.isWhitespace), let u = URL(string: t) { return .link(u) }
             return .text(s)
         }
         for type in [NSPasteboard.PasteboardType.png, .tiff] where types.contains(type) {
-            if let d = pb.data(forType: type), d.count < Self.maxImageBytes, let img = NSImage(data: d) {
-                let px = img.representations.first.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) } ?? img.size
-                return .image(d, type, img.thumbnail(64), px)
-            }
+            if let d = pb.data(forType: type), d.count < Self.maxImageBytes, let i = ClipItem.image(d, type) { return i }
         }
         return nil
-    }
-
-    private static func color(_ s: String) -> Color? {
-        guard s.count == 7, s.hasPrefix("#"), s.dropFirst().allSatisfy(\.isHexDigit), let v = UInt32(s.dropFirst(), radix: 16) else { return nil }
-        return Color(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255)
     }
 
     private func insert(_ item: ClipItem) {
         var item = item
         if let i = items.firstIndex(where: { $0.matches(item) }) { item.isPinned = items.remove(at: i).isPinned }
         items.insert(item, at: item.isPinned ? 0 : pinnedCount)
-        while items.count > Self.limit, let i = items.lastIndex(where: { !$0.isPinned }) { items.remove(at: i) }
+        trim()
     }
 
     private var pinnedCount: Int { items.prefix(while: \.isPinned).count }

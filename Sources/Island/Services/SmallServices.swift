@@ -11,10 +11,23 @@ import AudioToolbox
 @MainActor @Observable
 final class TimerModel {
     private(set) var total = 0.0
-    private(set) var end: Date?
-    private(set) var pausedLeft: Double?
+    private(set) var end: Date? { didSet { keep() } }
+    private(set) var pausedLeft: Double? { didSet { keep() } }
     @ObservationIgnored var onFinish: (() -> Void)?
     @ObservationIgnored private var task: Task<Void, Never>?
+
+    /// It goes on where it was after a restart. One that ended in the last hour still tells you; an older one is no news.
+    init() {
+        let store = UserDefaults.standard
+        guard let t = store.dictionary(forKey: "timer") as? [String: Double], let all = t["total"] else { return }
+        if let l = t["left"] { total = all; pausedLeft = l }
+        else if let e = t["end"], e > Date().timeIntervalSince1970 - 3600 { total = all; run(until: Date(timeIntervalSince1970: e)) }
+        else { store.removeObject(forKey: "timer") }
+    }
+    private func keep() {
+        let t = ["total": total, "end": end?.timeIntervalSince1970, "left": pausedLeft].compactMapValues { $0 }
+        if isActive { UserDefaults.standard.set(t, forKey: "timer") } else { UserDefaults.standard.removeObject(forKey: "timer") }
+    }
 
     var isActive: Bool { end != nil || pausedLeft != nil }
     var isPaused: Bool { pausedLeft != nil }
@@ -32,10 +45,10 @@ final class TimerModel {
     }
     func cancel() { task?.cancel(); end = nil; pausedLeft = nil }
 
-    private func run(_ seconds: Double) {
-        pausedLeft = nil
-        let e = Date().addingTimeInterval(seconds)
+    private func run(_ seconds: Double) { run(until: Date().addingTimeInterval(seconds)) }
+    private func run(until e: Date) {
         end = e
+        pausedLeft = nil
         task?.cancel()
         task = Task { [weak self] in
             // Wall-clock deadline, so a timer that ends while the Mac sleeps still fires on wake.
@@ -185,13 +198,16 @@ final class ShelfStore {
         let icon: NSImage
         var id: URL { url }
     }
-    private(set) var items: [Item] = []
+    private(set) var items: [Item] = [] { didSet { UserDefaults.standard.set(items.map(\.url.path), forKey: "shelf") } }
 
-    /// Keeps references only: files stay where they are.
+    init() { items = (UserDefaults.standard.stringArray(forKey: "shelf") ?? []).map { Item(url: URL(filePath: $0), icon: NSWorkspace.shared.icon(forFile: $0)) } }
+
+    /// Keeps references only: files stay where they are. When it is full, the ones that are there longest leave.
     func add(_ urls: [URL]) {
         for u in urls where u.isFileURL && !items.contains(where: { $0.url == u }) {
             items.append(Item(url: u, icon: NSWorkspace.shared.icon(forFile: u.path)))
         }
+        if items.count > Cap.shelf { items.removeFirst(items.count - Cap.shelf) }
     }
     func remove(_ item: Item) { items.removeAll { $0 == item } }
     func clear() { items = [] }

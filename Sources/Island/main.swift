@@ -27,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         early = []
     }
 
+    func applicationWillTerminate(_ n: Notification) { model?.clipboard.finish() }
+
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if Settings.shared.hasChosen { SettingsWindow.show() } else { controller.open(.home, pinned: true) }
         return false
